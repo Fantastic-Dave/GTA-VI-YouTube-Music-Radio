@@ -1133,12 +1133,13 @@ mod tests {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/vi_radio.dll");
         let Ok(d) = std::fs::read(&p) else { println!("no {} (build it first)", p.display()); return };
         imports_resolve(&d).unwrap();
-        let name = b"WinHttpQueryHeaders\0";
-        let at = d.windows(name.len()).position(|w| w == name).expect("WinHttpQueryHeaders import");
+        // (the YouTube Music build never downloads updates, so WinHTTP is not linked in: test with a kernel32 import)
+        let name = b"CreateToolhelp32Snapshot\0";
+        let at = d.windows(name.len()).position(|w| w == name).expect("CreateToolhelp32Snapshot import");
         let mut e = d.clone();
         e[at + 7] = b'X';
         let err = imports_resolve(&e).unwrap_err();
-        assert!(err.contains("WinHttpXueryHeaders"), "{err}");
+        assert!(err.contains("CreateXoolhelp32Snapshot"), "{err}");
         let _ = imports_resolve(&fake_dll(4096)); // a header-only fake: no panic
     }
 
