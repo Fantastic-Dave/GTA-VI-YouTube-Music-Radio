@@ -136,6 +136,20 @@ the controller buttons off.
   `vi_radio.log` has a line `player=no YouTube Music media session (other sessions: [...])` listing the ids it sees;
   put the right one here.
 
+* `station_name = "My Tunes"` - the station's name on the wheel (default `YouTube Music`, up to 32 characters)
+
+**Updates:** from v0.2.0 on, the mod updates itself from this repository's [Releases](../../releases). When the game
+starts it checks for a newer release; if there is one, the new `vi_radio.asi` is downloaded, checked against the size
+and SHA-256 GitHub reports for it, and loads at the next game start. The previous copy stays as `vi_radio.asi.old`
+until the new one has run a minute; if the new one doesn't start properly, the old one comes back by itself. It only
+ever downloads this fork's releases, never the Spotify ones. In `vi_radio.toml`:
+
+* `auto_update = on` (the default) updates by itself, `ask` asks in a Yes / No box when the game starts, `off` never checks
+* `auto_update_rc = off` (the default) skips test releases (marked pre-release); `on` or `ask` takes them too
+
+**v0.1.0 doesn't update itself**, so if you have it, download v0.2.0 by hand once (Step 3 and Step 4 above); from
+then on updates arrive by themselves.
+
 **Other settings** work as in the original: `pause_on_start`, `continuous_playback`, `world_radios`, `album_art`,
 `icon_rgba.bin` for your own icon (`python tools/make_icon.py picture.png icon_rgba.bin`).
 
@@ -143,8 +157,8 @@ the controller buttons off.
 browser's, and capturing the browser would put every tab's sound on the radio.
 
 **Differences from the Spotify version:** no local-file loudness matching (YouTube Music has no local files), the
-wheel shows the artist text the app gives Windows (usually all of a song's artists), and **self-updating is turned
-off**: the original's updater downloads the Spotify releases, which would replace this build.
+wheel shows the artist text the app gives Windows (usually all of a song's artists), and updates come from this
+repository instead of the Spotify one.
 
 **Uninstall:** delete `vi_radio.asi`, any `icon_rgba.bin`, and the `vi_radio*` files next to them.
 
@@ -204,8 +218,9 @@ media controls.
   controller API) to see d-pad left + X / B. A DualSense is not an XInput device, so when no
   XInput controller is connected it opens the DualSense's HID device (shared, read-only, USB or Bluetooth) and reads
   its input reports for d-pad left + Circle / Square. Nothing is sent to the controller.
-* **Spotify's mute**: muting Spotify in the volume mixer would silence it in the game too, so it is unmuted while the
-  station plays and muted again afterwards.
+* **The YouTube Music app's mute**: muting the app in the volume mixer would silence it in the game too, so it is unmuted while the
+  station plays and muted again afterwards. If the app is closed when you tune in, the mod starts it
+  (`launch_player = false` turns that off).
 * **The internet, for updates only**: once per game start it asks GitHub's API for this repository's latest release
   (and, with `auto_update_rc` on, its list of recent releases) and, if there is a newer one, downloads its
   `vi_radio.asi` (or `vi_radio.dll`) from GitHub. Nothing else is fetched, and nothing is sent but a plain HTTPS
@@ -250,6 +265,21 @@ cargo build --release
 The DLL is `asi/target/release/vi_radio.dll`; rename it to `vi_radio.asi` for an .asi loader. `--features dev` adds
 research exports (memory dumps, text logs, watchpoints, a mixer recorder) for poking at the game; the normal build leaves
 them out.
+
+### Keeping up with the original
+
+The game side (finding the game's code, the station, the audio) is c4k3ss's, and a new GTA VI build or runtime fix
+will land there first. To bring their changes in:
+
+```
+git remote add upstream https://github.com/c4k3ss/GTA-VI-Spotify-Radio
+git fetch upstream
+git merge upstream/main
+```
+
+Expect conflicts in `asi/src/link.rs`, `inject.rs`, `beat.rs`, `update.rs` and the README, where this fork swaps
+Spotify for the YouTube Music app (all of that goes through `asi/src/player.rs`). Keep their game changes and this
+fork's player changes.
 
 ## Credits
 

@@ -37,12 +37,12 @@ use crate::log;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const API_HOST: &str = "api.github.com";
-const API_PATH: &str = "/repos/c4k3ss/GTA-VI-Spotify-Radio/releases/latest";
+const API_PATH: &str = "/repos/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/latest";
 /// Newest first, prereleases included (drafts are not shown without a token). Ten is a few RCs and stables back.
-const API_LIST_PATH: &str = "/repos/c4k3ss/GTA-VI-Spotify-Radio/releases?per_page=10";
+const API_LIST_PATH: &str = "/repos/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases?per_page=10";
 const DL_HOST: &str = "github.com";
 /// Release assets are only fetched from here: `<DL_PREFIX><tag>/<asset>`.
-const DL_PREFIX: &str = "/c4k3ss/GTA-VI-Spotify-Radio/releases/download/";
+const DL_PREFIX: &str = "/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/";
 /// The release's copies of the DLL: `.asi` for .asi loaders, `.dll` for copies installed as vi_radio.dll (before 0.3).
 const ASSET_ASI: &str = "vi_radio.asi";
 const ASSET_DLL: &str = "vi_radio.dll";
@@ -66,11 +66,8 @@ static LAUNCH_CHECKED: AtomicBool = AtomicBool::new(false);
 
 /// A release build installed for play: `vi_radio.asi` (wherever its loader takes it from), or a DLL in a `mods` folder
 /// (larp's). The only copies that update (or roll back) themselves; a dev copy loaded by tools/inject.py does not.
-/// Off in the YouTube Music build (see installed()).
-const SELF_UPDATE: bool = false;
 fn installed() -> bool {
-    // the YouTube Music build: the releases this updates from are upstream's Spotify ones, which would replace it
-    if !SELF_UPDATE { return false; }
+    // updates come from this fork's own releases (API_PATH), never upstream's Spotify ones
     let me = crate::our_path();
     !cfg!(feature = "dev") && (is_asi(&me) || crate::our_dir().file_name().is_some_and(|n| n.eq_ignore_ascii_case("mods")))
 }
@@ -581,7 +578,7 @@ fn shown(v: &str) -> String { format!("v{}", v.trim_start_matches('v')) }
 fn ask_user(dll: &Path, rel: &Release, current: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO};
     let rc = if rel.rc { "\n\nIt is a release candidate: a test version before the next release." } else { "" };
-    let text = format!("GTA VI Spotify Radio {} is out (you have {}).{rc}\n\nUpdate now? It is downloaded now and takes \
+    let text = format!("GTA VI YouTube Music Radio {} is out (you have {}).{rc}\n\nUpdate now? It is downloaded now and takes \
                         effect the next time you start the game.", shown(&rel.tag), shown(current));
     message_box(dll, &text, MB_YESNO | MB_ICONQUESTION) == IDYES
 }
@@ -642,7 +639,7 @@ pub unsafe extern "system" fn vi_box(_hwnd: usize, _hinst: usize, cmd: *const u8
         ExitProcess(0); // without a watcher the box could outlive the game; do not panic across this FFI entry
     }
     let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let (text, caption) = (w(&text), w("GTA VI Spotify Radio"));
+    let (text, caption) = (w(&text), w("GTA VI YouTube Music Radio"));
     let r = MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), style | MB_TOPMOST | MB_SETFOREGROUND);
     ExitProcess(r as u32);
 }
@@ -763,7 +760,7 @@ mod tests {
 
     #[test]
     fn box_text_survives_the_command_line() {
-        let t = "GTA VI Spotify Radio v0.3.2-rc.2 is out (you have v0.3.2-rc.1).\n\nÜpdate \"now\"? 100% ✓";
+        let t = "GTA VI YouTube Music Radio v0.3.2-rc.2 is out (you have v0.3.2-rc.1).\n\nÜpdate \"now\"? 100% ✓";
         let h = hex(t);
         assert!(h.bytes().all(|b| b.is_ascii_hexdigit()));
         assert_eq!(unhex(&h).as_deref(), Some(t));
@@ -830,7 +827,7 @@ mod tests {
     fn list_entry(tag: &str, prerelease: bool, draft: bool, asset: &str) -> String {
         let d = format!("sha256:{}", "ab".repeat(32));
         format!(r#"{{"tag_name":"{tag}","prerelease":{prerelease},"draft":{draft},"assets":[{{"name":"vi_radio.asi",
-            "browser_download_url":"https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/{tag}/{asset}","size":1,"digest":"{d}"}}]}}"#)
+            "browser_download_url":"https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/{tag}/{asset}","size":1,"digest":"{d}"}}]}}"#)
     }
 
     #[test]
@@ -847,7 +844,7 @@ mod tests {
         let (stable, rc) = parse_releases(list.as_bytes(), ASSET_ASI).unwrap();
         assert_eq!((stable.as_ref().map(|r| (r.tag.as_str(), r.rc)), rc.as_ref().map(|r| (r.tag.as_str(), r.rc))),
                    (Some(("v0.3.2", false)), Some(("v0.3.3-rc.1", true))));
-        assert_eq!(stable.unwrap().path, "/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.2/vi_radio.asi");
+        assert_eq!(stable.unwrap().path, "/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.2/vi_radio.asi");
         // no .dll assets in it: nothing for a vi_radio.dll copy
         assert_eq!(parse_releases(list.as_bytes(), ASSET_DLL).unwrap(), (None, None));
         assert!(parse_releases(br#"{"message":"rate limited"}"#, ASSET_ASI).is_err());
@@ -873,13 +870,13 @@ mod tests {
     #[test]
     fn asset_of_each_kind() {
         let d = format!("sha256:{}", "ab".repeat(32));
-        let asi = release_json("v0.3.0", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.0/vi_radio.asi", &d);
+        let asi = release_json("v0.3.0", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.0/vi_radio.asi", &d);
         // an .asi copy takes the .asi asset, a .dll copy the .dll one (absent here: no update for it)
         assert_eq!(parse_release(&asi, asset_for(Path::new(r"C:\g\plugins\vi_radio.asi"))).unwrap().unwrap().path,
-                   "/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.0/vi_radio.asi");
+                   "/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.0/vi_radio.asi");
         assert!(parse_release(&asi, asset_for(Path::new(r"C:\g\Larp\mods\vi_radio.dll"))).unwrap().is_none());
         // the .asi asset's URL must name the .asi file
-        let wrong = format!(r#"{{"tag_name":"v0.3.0","assets":[{{"name":"vi_radio.asi","browser_download_url":"https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.0/vi_radio.dll","size":1,"digest":"{d}"}}]}}"#);
+        let wrong = format!(r#"{{"tag_name":"v0.3.0","assets":[{{"name":"vi_radio.asi","browser_download_url":"https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.0/vi_radio.dll","size":1,"digest":"{d}"}}]}}"#);
         assert!(parse_release(wrong.as_bytes(), ASSET_ASI).is_err());
         assert_eq!(aside(Path::new(r"C:\g\vi_radio.asi"), "old"), Path::new(r"C:\g\vi_radio.asi.old"));
         assert!(is_asi(Path::new("x/VI_RADIO.ASI")) && !is_asi(Path::new("x/vi_radio.dll")));
@@ -904,28 +901,28 @@ mod tests {
     #[test]
     fn auto_update_rejects_prereleases_and_drafts() {
         let digest = format!("sha256:{}", "a".repeat(64));
-        let stable = release_json("v0.3.2", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.2/vi_radio.dll", &digest);
+        let stable = release_json("v0.3.2", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.2/vi_radio.dll", &digest);
         assert!(parse_release_dll(&stable).unwrap().is_some());
         for field in ["prerelease", "draft"] {
             let mut json: serde_json::Value = serde_json::from_slice(&stable).unwrap();
             json[field] = true.into();
             assert!(parse_release_dll(&serde_json::to_vec(&json).unwrap()).unwrap().is_none());
         }
-        let rc = release_json("v0.3.2-rc.1", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.3.2-rc.1/vi_radio.dll", &digest);
+        let rc = release_json("v0.3.2-rc.1", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.3.2-rc.1/vi_radio.dll", &digest);
         assert!(parse_release_dll(&rc).unwrap().is_none()); // reject RC tags even if GitHub's flag were missing
     }
 
     #[test]
     fn release_parsing() {
         let d = format!("sha256:{}", "ab".repeat(32));
-        let ok = parse_release_dll(&release_json("v0.2.0", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.2.0/vi_radio.dll", &d)).unwrap().unwrap();
-        assert_eq!(ok.path, "/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.2.0/vi_radio.dll");
+        let ok = parse_release_dll(&release_json("v0.2.0", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.2.0/vi_radio.dll", &d)).unwrap().unwrap();
+        assert_eq!(ok.path, "/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.2.0/vi_radio.dll");
         assert_eq!((ok.size, ok.sha256.len()), (448512, 64));
         // another repository, another tag, no digest, a broken digest: refused
         assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/someone/else/releases/download/v0.2.0/vi_radio.dll", &d)).is_err());
-        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.1.0/vi_radio.dll", &d)).is_err());
-        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.2.0/vi_radio.dll", "")).is_err());
-        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/c4k3ss/GTA-VI-Spotify-Radio/releases/download/v0.2.0/vi_radio.dll", "sha256:zz")).is_err());
+        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.1.0/vi_radio.dll", &d)).is_err());
+        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.2.0/vi_radio.dll", "")).is_err());
+        assert!(parse_release_dll(&release_json("v0.2.0", "https://github.com/Fantastic-Dave/GTA-VI-YouTube-Music-Radio/releases/download/v0.2.0/vi_radio.dll", "sha256:zz")).is_err());
         assert!(parse_release_dll(br#"{"tag_name":"v0.2.0","assets":[]}"#).unwrap().is_none());
     }
 

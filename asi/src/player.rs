@@ -14,6 +14,7 @@
 //!   "link: media sessions: ..." lists the ids it sees, to copy from.
 //! - `player_path = "C:\...\YouTube Music.exe"`: the app to start when the station is tuned and it is not running
 //! - `launch_player = false`: never start the app (default true: started once per game session if found)
+//! - `station_name = "My Tunes"`: the station's name on the wheel (default "YouTube Music", up to 32 characters)
 //!
 //! A browser tab or a browser-installed YouTube Music (PWA) is not supported: its media session is the browser's, and
 //! capturing the browser's process tree would put every tab's sound on the radio.
@@ -22,23 +23,25 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
-/// The station's name on the wheel (setup.rs NAME_MAX holds it).
+/// The station's name on the wheel by default; `station_name = "..."` in vi_radio.toml changes it.
 pub const STATION_NAME: &str = "YouTube Music";
+/// The longest station name kept (the wheel shows about this much; setup.rs NAME_MAX and songs.rs BUF_MAX hold more).
+const NAME_CHARS: usize = 32;
 
 const DEFAULT_EXES: [&str; 3] = ["YouTube Music.exe", "Pear Desktop.exe", "YouTube Music Desktop App.exe"];
 /// Lowercase pieces of the app ids the supported apps publish their media session under (com.github.th-ch.youtube-music,
 /// app.ytmd, or the exe name when an app sets none).
 const DEFAULT_IDS: [&str; 6] = ["youtube-music", "youtube music", "youtubemusic", "ytmd", "th-ch", "pear"];
 
-struct Cfg { exes: Vec<String>, ids: Vec<String>, path: Option<PathBuf>, launch: bool }
+struct Cfg { exes: Vec<String>, ids: Vec<String>, path: Option<PathBuf>, launch: bool, name: String }
 
 fn cfg() -> &'static Cfg {
     static C: OnceLock<Cfg> = OnceLock::new();
     C.get_or_init(|| {
         let toml = std::fs::read_to_string(crate::our_dir().join("vi_radio.toml")).unwrap_or_default();
         let c = parse(&toml);
-        log(&format!("player: YouTube Music via processes [{}], media session ids containing [{}]{}{}",
-            c.exes.join(", "), c.ids.join(", "),
+        log(&format!("player: station \"{}\": YouTube Music via processes [{}], media session ids containing [{}]{}{}",
+            c.name, c.exes.join(", "), c.ids.join(", "),
             c.path.as_ref().map(|p| format!(", player_path {}", p.display())).unwrap_or_default(),
             if c.launch { "" } else { ", launch_player = false" }));
         c
@@ -55,7 +58,9 @@ fn parse(toml: &str) -> Cfg {
     let ids = list("player_id", &DEFAULT_IDS).into_iter().map(|s| s.to_lowercase()).collect();
     let path = raw_value(toml, "player_path").filter(|p| !p.is_empty()).map(PathBuf::from);
     let launch = raw_value(toml, "launch_player").map(|v| v.to_ascii_lowercase() != "false").unwrap_or(true);
-    Cfg { exes, ids, path, launch }
+    let name = raw_value(toml, "station_name").map(|n| n.chars().filter(|c| !c.is_control()).take(NAME_CHARS).collect::<String>())
+        .map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| STATION_NAME.to_string());
+    Cfg { exes, ids, path, launch, name }
 }
 
 /// `key = value` as written (case and inner spaces kept, one pair of quotes taken off; `#` starts a comment); the last
@@ -71,6 +76,9 @@ fn raw_value(toml: &str, key: &str) -> Option<String> {
         Some(v.trim().to_string())
     })
 }
+
+/// The station's name on the wheel (`station_name`, else STATION_NAME).
+pub fn station_name() -> &'static str { &cfg().name }
 
 /// A media session's app id (SourceAppUserModelId) is the player's.
 pub fn is_session(app_id: &str) -> bool {
@@ -123,6 +131,10 @@ mod tests {
     fn defaults_and_overrides() {
         let c = parse("");
         assert!(c.exes.iter().any(|e| e == "YouTube Music.exe") && c.launch && c.path.is_none());
+        assert_eq!(c.name, "YouTube Music");
+        assert_eq!(parse("station_name = \"  My Tunes  \"").name, "My Tunes");
+        assert_eq!(parse("station_name = \"\"").name, "YouTube Music");
+        assert_eq!(parse(&format!("station_name = {}", "x".repeat(50))).name.len(), 32);
         let c = parse("player_exe = \"My Player.exe, Other.exe\" # mine\nplayer_id = Some.App\nlaunch_player = FALSE\n\
                        player_path = 'C:\\Apps\\My Player.exe'");
         assert_eq!(c.exes, vec!["My Player.exe", "Other.exe"]);

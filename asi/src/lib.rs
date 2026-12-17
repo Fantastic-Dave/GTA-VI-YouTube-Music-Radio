@@ -312,7 +312,7 @@ fn start_up() -> u32 { unsafe {
     if let Err(e) = silence::install(base, clone) { log(&format!("silence: {e}")); }
     // the station name, then the text lookup's hook that answers it (and the song names, step 4), then our wheel row
     // that hands its key out
-    setup::write_name(clone + setup::NAME_OFF, player::STATION_NAME);
+    setup::write_name(clone + setup::NAME_OFF, player::station_name());
     let (tbuf, abuf, sgen) = match songs::install(base, clone + setup::NAME_OFF) {
         Ok(x) => x,
         Err(e) => {
