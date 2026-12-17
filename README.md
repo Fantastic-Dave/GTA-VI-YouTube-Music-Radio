@@ -20,6 +20,14 @@ playlists are what the station plays.
 * **Song and artist on the wheel**, **album cover** as the station icon (optional), **dances to the beat**
 * **One file** - `vi_radio.asi`, loaded from your runtime's `mods` folder or through an .asi loader
 
+## Screenshot
+
+The station on the radio wheel, playing a song from a YouTube Music playlist (VODKA 0.7.7):
+
+<p align="center">
+  <img src="docs/images/screenshot-1.png" alt="The YouTube Music station on GTA VI's radio wheel: Africa (Metal Cover) by Leo" width="90%">
+</p>
+
 ## Requirements
 
 * GTA VI, the Xbox Series build **1.0.2.1**, running on PC under a runtime that loads .asi files (see
@@ -145,9 +153,15 @@ off**: the original's updater downloads the Spotify releases, which would replac
 ## Tested Layers
 
 The runtimes (the compatibility layers that run the Xbox game on PC) all run the same game build, and the mod finds the
-game by its code, so it should work on any of them. Only a real run shows it does, and so far only larp and VODKA are tested here.
+game by its code, so it should work on any of them. Only a real run shows it does, and so far only larp and VODKA are tested.
 
-These results are for the original Spotify mod, which this fork shares all its game code with.
+This fork:
+
+| Runtime | Runtime version | Mod version | Result | Report |
+| --- | --- | --- | --- | --- |
+| VODKA | 0.7.7 | v0.1.0 | Works (with Pear Desktop) | Fantastic-Dave (maintainer) |
+
+The original Spotify mod, which this fork shares all its game code with:
 
 | Runtime | Runtime version | Mod version | Result | Report |
 | --- | --- | --- | --- | --- |
