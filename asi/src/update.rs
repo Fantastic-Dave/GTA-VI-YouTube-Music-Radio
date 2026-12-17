@@ -1139,7 +1139,7 @@ mod tests {
         let mut e = d.clone();
         e[at + 7] = b'X';
         let err = imports_resolve(&e).unwrap_err();
-        assert!(err.contains("CreateXoolhelp32Snapshot"), "{err}");
+        assert!(err.contains("CreateTXolhelp32Snapshot"), "{err}");
         let _ = imports_resolve(&fake_dll(4096)); // a header-only fake: no panic
     }
 
