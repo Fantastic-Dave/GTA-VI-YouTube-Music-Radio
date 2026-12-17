@@ -7,9 +7,9 @@ name: Release
 # address as vi_radio.asi+0x...) and SHA256SUMS.txt.
 
 on:
-  push:
-    tags:
-      - "v*"
+  # publish a release (with a new tag like v0.1.0) on GitHub's Releases page: this builds the DLL and attaches it
+  release:
+    types: [published]
 
 permissions:
   contents: write
