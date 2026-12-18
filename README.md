@@ -2,22 +2,27 @@
 
 <h4 align="center">Your YouTube Music library and playlists as a real station on GTA VI's radio wheel, played through the game's own audio</h4>
 
-A fork of [c4k3ss/GTA-VI-Spotify-Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) that plays **YouTube Music**
-instead of Spotify. Everything the original does with the game (the station on the wheel, the car speakers, the
-loudness matching, song text, dancing to the beat, controller skips) is unchanged; what it talks to on the PC side is
-a YouTube Music desktop app that you sign in to with your own Google account, so your library, liked songs and
-playlists are what the station plays.
+Pick **YouTube Music** on the radio wheel and your own music plays from the car's speakers: your library, liked
+songs, playlists and mixes, from the YouTube Music app you're signed in to. Tune away and it pauses; tune back and it
+carries on, with the song and artist on the wheel.
+
+Built on [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) by c4k3ss, which does all the game-side
+work (see [Credits](#credits)).
 
 ## Features
 
 * **A station on the wheel** - "YouTube Music", with its own icon, next to the game's stations
 * **Your account, your playlists** - sign in once in the YouTube Music app; whatever you start there (a playlist, an
   album, your likes, a mix) is what the station plays
-* **Through the game's audio** - plays from the car's speakers like any station, with the game's radio volume
+* **Through the game's audio** - plays from the car's speakers like any station, with the game's radio volume, and
+  as loud as the game's own stations
 * **Follows the radio** - tune to it and YouTube Music plays, tune away and it pauses (or, with
   `continuous_playback = true`, plays on unheard, like a live station)
 * **Starts the app for you** - tune to the station with the app closed and it is opened (once per game session)
-* **Song and artist on the wheel**, **album cover** as the station icon (optional), **dances to the beat**
+* **Song and artist on the wheel**, live, and the **album cover** as the station icon (optional)
+* **Dances to the beat** - your character's in-car dance follows the real tempo of the song
+* **Skip from the controller** - next / previous song without leaving the game
+* **Updates itself** from this repository's releases
 * **One file** - `vi_radio.asi`, loaded from your runtime's `mods` folder or through an .asi loader
 
 ## Screenshot
@@ -108,61 +113,74 @@ If the app was closed when you tuned in, the mod opens it for you; press play in
 * **Sound comes from your PC instead of the car:** Windows 10 isn't supported; it needs Windows 11.
 * Still stuck? [Open an issue](../../issues/new?template=bug_report.yml) and attach `vi_radio.log`.
 
+## Settings
+
 Settings go in a `vi_radio.toml` text file next to `vi_radio.asi`, one per line, e.g. `album_art = true`. All are
-optional.
+optional; without the file everything works as described above.
 
-**Picking what plays:** switch playlists in the app at any time (Alt+Tab, or a second screen). The station plays
-whatever the app is playing, and the wheel shows the new song within a second. Shuffle and repeat are the app's.
+### Playing your music
 
-**Ads:** a free account plays YouTube's audio ads, and they come out of the car radio too. Pear Desktop has an
-ad-blocker plugin; YouTube Premium has no ads.
-
-**Volume:** keep the app's own volume slider at 100%. The station plays as loud as the game's own stations; for
-louder or quieter, put `volume_db = 4` (or a negative number) in `vi_radio.toml`, from -20 to +10.
+**Picking what plays:** switch playlists in the YouTube Music app at any time (Alt+Tab, or a second screen). The
+station plays whatever the app is playing, and the wheel shows the new song within a second. Shuffle and repeat are
+the app's own.
 
 **Skipping songs:** on a controller, hold d-pad left (the radio wheel) and press **B** for the next song or **X** to
 go back (**Circle** / **Square** on a DualSense), or use your keyboard's media keys. `controller_skip = false` turns
 the controller buttons off.
 
-**App settings in `vi_radio.toml`:**
+**Volume:** keep the app's own volume slider at 100%. The station plays as loud as the game's own stations; for louder
+or quieter, put `volume_db = 4` (or a negative number), from -20 to +10. Much louder than +10 and the loudest songs
+would clip.
 
-* `launch_player = false` - never open the app for you (default: opened once per game session if it is installed in
-  the usual place)
-* `player_path = "C:\Users\you\AppData\Local\Programs\youtube-music\YouTube Music.exe"` - the app to open, if it is
-  installed somewhere else
-* `player_exe = "YouTube Music.exe"` - the app's process name(s), comma-separated, if you use another YouTube Music
-  desktop app. The default covers Pear Desktop and YTMDesktop.
-* `player_id = "app.ytmd"` - text the app's Windows media session id contains. If the station doesn't find your app,
-  `vi_radio.log` has a line `player=no YouTube Music media session (other sessions: [...])` listing the ids it sees;
-  put the right one here.
+**Ads:** a free account plays YouTube's audio ads, and they come out of the car radio too. Turn on Pear Desktop's
+**Adblocker** plugin, or use YouTube Music Premium.
 
-* `station_name = "My Tunes"` - the station's name on the wheel (default `YouTube Music`, up to 32 characters)
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `station_name = "My Tunes"` | `YouTube Music` | The station's name on the wheel (up to 32 characters) |
+| `album_art = true` | `false` | Shows the playing song's cover as the station's icon (cropped square) |
+| `volume_db = 4` | `0` | The station louder (or, negative, quieter) than the game's stations, -20 to +10 |
+| `controller_skip = false` | `true` | Turns off skipping with the controller |
+| `pause_on_start = false` | `true` | YouTube Music already playing when the game world loads is paused, so it only plays through the station. `false` leaves it playing on your PC; the station takes it over while you listen and gives it back playing when you tune away |
+| `continuous_playback = true` | `false` | Like the game's own stations: once you've tuned in, the music never pauses for you leaving; it plays on unheard, and coming back you hear whatever is playing now. Paused when the game exits |
+| `world_radios = true` | `false` | Radios elsewhere tuned to the station (a shop's, another car's) play it too. Off, only your own radio does (the car you're in, or headphones; it keeps playing when you get out, for as long as the game keeps that radio on) |
 
-**Updates:** from v0.2.0 on, the mod updates itself from this repository's [Releases](../../releases). When the game
-starts it checks for a newer release; if there is one, the new `vi_radio.asi` is downloaded, checked against the size
-and SHA-256 GitHub reports for it, and loads at the next game start. The previous copy stays as `vi_radio.asi.old`
-until the new one has run a minute; if the new one doesn't start properly, the old one comes back by itself. It only
-ever downloads this fork's releases, never the Spotify ones. In `vi_radio.toml`:
+### The YouTube Music app
 
-* `auto_update = on` (the default) updates by itself, `ask` asks in a Yes / No box when the game starts, `off` never checks
-* `auto_update_rc = off` (the default) skips test releases (marked pre-release); `on` or `ask` takes them too
-
-**v0.1.0 doesn't update itself**, so if you have it, download v0.2.0 by hand once (Step 3 and Step 4 above); from
-then on updates arrive by themselves.
-
-**Other settings** work as in the original: `pause_on_start`, `continuous_playback`, `world_radios`, `album_art`,
-`icon_rgba.bin` for your own icon (`python tools/make_icon.py picture.png icon_rgba.bin`).
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `launch_player = false` | `true` | Never opens the app for you (by default it is opened once per game session when you tune in with it closed, if it is installed in the usual place) |
+| `player_path = "D:\Apps\YouTube Music\YouTube Music.exe"` | found by itself | The app to open, if it is installed somewhere unusual |
+| `player_exe = "YouTube Music.exe"` | Pear Desktop's and YTMDesktop's | The app's process name(s), comma-separated, for another YouTube Music desktop app |
+| `player_id = "app.ytmd"` | Pear Desktop's and YTMDesktop's | Text the app's Windows media session id contains. If the station can't find your app, `vi_radio.log` has a line `player=no YouTube Music media session (other sessions: [...])` listing the ids it sees: put the right one here |
 
 **Not supported:** YouTube Music in a browser tab, or installed from the browser as an app. Its media controls are the
 browser's, and capturing the browser would put every tab's sound on the radio.
 
-**Differences from the Spotify version:** no local-file loudness matching (YouTube Music has no local files), the
-wheel shows the artist text the app gives Windows (usually all of a song's artists), and updates come from this
-repository instead of the Spotify one.
+### Your own icon
 
-**Uninstall:** delete `vi_radio.asi`, any `icon_rgba.bin`, and the `vi_radio*` files next to them.
+The station's music-note icon is built into `vi_radio.asi`. To use your own, make any square picture into
+`icon_rgba.bin` with Python and Pillow (`python tools/make_icon.py picture.png icon_rgba.bin`) and put it next to
+`vi_radio.asi`. A missing or broken one falls back to the built-in icon.
 
-**Something wrong?** Check `vi_radio.log` next to `vi_radio.asi`; it says what the mod did and which app it found.
+### Updates
+
+The mod updates itself from this repository's [Releases](../../releases). When the game starts it checks for a newer
+release; if there is one, the new `vi_radio.asi` is downloaded, checked against the size and SHA-256 GitHub reports for
+it, and loads at the next game start. The previous copy stays as `vi_radio.asi.old` until the new one has run a
+minute; if the new one doesn't start properly, the old one comes back by itself and that version is skipped. Your own
+`icon_rgba.bin` is never replaced.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `auto_update = ask` / `off` | `on` | `on` updates by itself, `ask` asks in a Yes / No box when the game starts, `off` never checks |
+| `auto_update_rc = on` / `ask` | `off` | Also takes test releases (marked pre-release). Never freer than `auto_update` |
+
+v0.1.0 doesn't update itself: if you have it, download the latest release by hand once (Steps 3 and 4).
+
+### Uninstall
+
+Delete `vi_radio.asi`, any `icon_rgba.bin`, and the `vi_radio*` files next to them.
 
 ## Tested Layers
 
@@ -189,67 +207,63 @@ The original Spotify mod, which this fork shares all its game code with:
 with your `vi_radio.log`. A working run helps as much as a broken one. The first report for each runtime or runtime
 version gets a row here, with your GitHub name and a link to your report.
 
-**Linux** (through Wine or Proton): untested, and unlikely to work, since the mod finds the app through Windows' own
-media controls.
+**Linux** (through Wine or Proton): untested, and unlikely to work, since the mod finds the YouTube Music app through
+Windows' own media controls and per-app audio capture.
 
 ## What It Touches
 
 * **The running game's memory**, while it runs: a copy of a station for the wheel, its name and icon, the song text,
   the dance, and the audio of that one station. No game file is changed, and nothing is left behind when the game
   closes.
-* **Spotify's volume in the Windows volume mixer**: while the station plays, Spotify's own output is turned down to
+* **The YouTube Music app's sound**: it records what the app plays, using Windows' per-app audio capture (the app's
+  own processes only, never your microphone or any other app), to play it through the station and to follow its beat
+  for the dancing. Some antivirus programs, Kaspersky for one, count any audio recording as microphone access and may
+  ask whether the game's runtime may use the microphone. That's this capture: allow it, or the station stays silent.
+* **The app's volume in the Windows volume mixer**: while the station plays, the app's own output is turned down to
   -80 dB, so you only hear it through the game, and it is put back when you tune away or close the game. The old
-  volume is kept in `vi_radio_spotify_volume.txt` until then, so after a crash the next start puts it back (or raise
-  Spotify in the volume mixer yourself).
-* **Spotify's sound**: it records what Spotify plays, using Windows' per-app audio capture (Spotify's own process only,
-  never your microphone or any other app), to play it through the station and to follow its beat for the dancing. Some
-  antivirus programs, Kaspersky for one, count any audio recording as microphone access, so they may ask whether the
-  game's runtime may use the microphone. That's this capture: allow it, or the station can't play
-  Spotify.
-* **Spotify's playback**: it plays and pauses Spotify through Windows' media controls (the ones your keyboard's media
-  keys use), pauses a Spotify that was already playing when the game world loads (unless `pause_on_start = false`), and
-  reads the song from them and the artists (and whether it is a local file) from Spotify's window (UI Automation,
-  read-only). With `album_art = true` it also reads the song's cover from those media controls. It reads Spotify's
-  settings file to see whether its loudness normalization is on. No Spotify account or keys.
-* **Your local files**, read-only: it reads Spotify's list of them (`local-files.bnk` in Spotify's folder) and decodes
-  each file once, with Windows' own decoders at background priority, to measure its loudness. Nothing is written to
-  them.
+  volume is kept in `vi_radio_player_volume.txt` until then, so after a crash the next start puts it back (or raise
+  the app in the volume mixer yourself). Muting the app in the mixer would silence the station too, so it is unmuted
+  while the station plays and muted again afterwards.
+* **The app's playback**: it plays, pauses and skips through Windows' media controls (the ones your keyboard's media
+  keys use), and reads the song, artists and (with `album_art = true`) the cover from them. It never signs in, never
+  sees your Google account, and sends nothing to YouTube.
+* **Starting the app**: if you tune in while it is closed, it starts the app once per game session
+  (`launch_player = false` turns this off).
 * **Your controller**, read-only: while the game window is in front it reads the buttons through XInput (Windows'
-  controller API) to see d-pad left + X / B. A DualSense is not an XInput device, so when no
-  XInput controller is connected it opens the DualSense's HID device (shared, read-only, USB or Bluetooth) and reads
-  its input reports for d-pad left + Circle / Square. Nothing is sent to the controller.
-* **The YouTube Music app's mute**: muting the app in the volume mixer would silence it in the game too, so it is unmuted while the
-  station plays and muted again afterwards. If the app is closed when you tune in, the mod starts it
-  (`launch_player = false` turns that off).
+  controller API) to see d-pad left + X / B. A DualSense is not an XInput device, so when no XInput controller is
+  connected it opens the DualSense's HID device (shared, read-only, USB or Bluetooth) and reads its input reports for
+  d-pad left + Circle / Square. Nothing is sent to the controller.
 * **The internet, for updates only**: once per game start it asks GitHub's API for this repository's latest release
   (and, with `auto_update_rc` on, its list of recent releases) and, if there is a newer one, downloads its
   `vi_radio.asi` (or `vi_radio.dll`) from GitHub. Nothing else is fetched, and nothing is sent but a plain HTTPS
-  request (user agent `vi_radio/<version>`). Turned off with `auto_update = off` in `vi_radio.toml`.
-* **A message box**, only with `auto_update = ask` (or `auto_update_rc = ask`) and only when an update is out: it
-  asks at game start whether to update, and says when the update is in place.
+  request (user agent `vi_radio/<version>`). `auto_update = off` turns it off.
+* **A message box**, only with `auto_update = ask` (or `auto_update_rc = ask`) and only when an update is out.
 * **Files next to the DLL**: `vi_radio.log` (what it did; look here if something is off), `vi_radio_state.json`,
-  `vi_radio_spotify_volume.txt`, `vi_radio_loudness.txt` (local files measured); after an update `vi_radio.asi.old` and `vi_radio_update.txt` for a while.
+  `vi_radio_player_volume.txt`; after an update `vi_radio.asi.old` and `vi_radio_update.txt` for a while.
 
 ## How It Works
 
 * **The station** is a copy of one of the game's stations, made at start-up and added to the wheel with its own name
   and icon.
 * **The audio:** the game still streams one of its own songs for the copy (the "carrier"). The DLL hooks the game's
-  wave player, and each mixer tick (256 samples) it overwrites the carrier's freshly decoded audio with Spotify's,
-  captured from the Spotify process. Everything after that is the game's own mixing: car, distance, volume, effects.
-* **The loudness:** every song the game plays has a headroom value in its audio header, and the game plays it at
-  minus that headroom (its songs are mastered so that this lands on -14 LUFS). The carrier's headroom would apply to
-  your music too, so the DLL raises each block by it. Spotify normalizes to -14 LUFS as well, so they match. Local
-  files, which Spotify doesn't normalize, are measured from the files themselves (or from the captured audio, if a
-  file can't be read) and turned down to -14 LUFS by the DLL.
+  wave player, and each mixer tick (256 samples) it overwrites the carrier's freshly decoded audio with the YouTube
+  Music app's, captured from the app's processes. Everything after that is the game's own mixing: car, distance,
+  volume, effects.
+* **The loudness:** every song the game plays has a headroom value in its audio header, and the game plays it at minus
+  that headroom (its songs are mastered so that this lands on -14 LUFS). The carrier's headroom would apply to your
+  music too, so the DLL raises each block by it. YouTube Music turns loud songs down to about the same level, so they
+  match.
+* **The app:** found by its process name (for the audio) and its Windows media session (for play / pause / skip and
+  the song), both in `asi/src/player.rs`.
 * **Song text:** the wheel's title and artist text lookups for this station are answered with the current song.
 * **The icon:** a texture the DLL makes with the game's own texture function, put in place of an off-wheel station's
   icon; a cover is a new texture over a second picture buffer.
 * **The dance:** the dance reads a beat clock from the station's stream; the DLL gives it one, timed from the tempo it
-  measures in Spotify's audio.
+  measures in the captured audio.
 
-Code comments mention research scripts (`tools/*.py` other than `make_icon.py`) and dev notes that are not part of
-this repository; every address they refer to is in the source.
+Code comments mention research scripts (`tools/*.py` other than `make_icon.py`) and dev notes from the original project
+that are not part of this repository; every address they refer to is in the source. Comments in the game-side code
+still say "Spotify" in places: that code is unchanged from the original.
 
 ## Building From Source
 
@@ -261,6 +275,9 @@ builds with whatever version it is.
 cd asi
 cargo build --release
 ```
+
+Every push to `main` is also built and tested on GitHub (Actions > Build), and publishing a release on the Releases
+page (with a new tag matching the version in `asi/Cargo.toml`) builds it and attaches `vi_radio.zip`.
 
 The DLL is `asi/target/release/vi_radio.dll`; rename it to `vi_radio.asi` for an .asi loader. `--features dev` adds
 research exports (memory dumps, text logs, watchpoints, a mixer recorder) for poking at the game; the normal build leaves
@@ -277,9 +294,9 @@ git fetch upstream
 git merge upstream/main
 ```
 
-Expect conflicts in `asi/src/link.rs`, `inject.rs`, `beat.rs`, `update.rs` and the README, where this fork swaps
-Spotify for the YouTube Music app (all of that goes through `asi/src/player.rs`). Keep their game changes and this
-fork's player changes.
+Expect conflicts in `asi/src/link.rs`, `inject.rs`, `beat.rs`, `update.rs` and the README, where the original talks
+to Spotify and this fork to the YouTube Music app (through `asi/src/player.rs`). Keep their game changes and this
+fork's app changes.
 
 ## Credits
 
