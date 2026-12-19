@@ -61,6 +61,13 @@ static T0: OnceLock<Instant> = OnceLock::new();
 static HANDLED: AtomicU64 = AtomicU64::new(0);
 /// The close being dealt with is held back (hold): there is time to wait for Spotify's last sound.
 static HELD: AtomicBool = AtomicBool::new(false);
+/// Calls into our hook procedures and console handler that have not returned yet (on the game window's thread, on
+/// Windows' console thread). An unload waits for 0 after the hooks are out: one of them can be inside hold() for up to
+/// HOLD, and the DLL must not go away under it.
+static IN_HOOK: AtomicUsize = AtomicUsize::new(0);
+struct InHook;
+impl InHook { fn enter() -> InHook { IN_HOOK.fetch_add(1, Ordering::SeqCst); InHook } }
+impl Drop for InHook { fn drop(&mut self) { IN_HOOK.fetch_sub(1, Ordering::SeqCst); } }
 
 fn now_ms() -> u64 { T0.get().map_or(1, |t| t.elapsed().as_millis() as u64 + 1) }
 
@@ -90,12 +97,19 @@ fn seen(hwnd: HWND, message: u32, wparam: WPARAM) {
 /// (SC_CLOSE, WM_CLOSE, WM_DESTROY): only the first finds it lowered.
 fn hold() {
     let before = HANDLED.load(Ordering::SeqCst);
-    let lowered = crate::inject::lowered();
+    // the close noted first: a lowering that starts after this sees closing() and lowers nothing; one already under way
+    // (lowering()) is waited for like a lowered Spotify (inject.rs SpotifyVolume::lower)
+    CLOSE_AT.store(now_ms(), Ordering::SeqCst);
+    // Read LOWERING first: if lower() has finished, its recovery file is visible to the following check.
+    let lowered = crate::inject::lowering() || crate::inject::lowered();
     if lowered { HELD.store(true, Ordering::SeqCst); }
     signal();
     if !lowered { return; }
     let t0 = Instant::now();
-    while HANDLED.load(Ordering::SeqCst) == before && t0.elapsed() < HOLD { std::thread::sleep(Duration::from_millis(5)); }
+    // an unload (stop) ends our thread without handling it: stop waiting then too
+    while HANDLED.load(Ordering::SeqCst) == before && t0.elapsed() < HOLD && !STOP.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 fn signal() {
     CLOSE_AT.store(now_ms(), Ordering::SeqCst);
@@ -105,6 +119,7 @@ fn signal() {
 
 /// WH_CALLWNDPROC: a message sent to a window of the thread, before its window procedure gets it.
 unsafe extern "system" fn on_sent(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let _in = InHook::enter();
     if code == 0 /* HC_ACTION */ && lparam != 0 {
         let m = &*(lparam as *const CWPSTRUCT);
         seen(m.hwnd, m.message, m.wParam);
@@ -114,6 +129,7 @@ unsafe extern "system" fn on_sent(code: i32, wparam: WPARAM, lparam: LPARAM) -> 
 
 /// WH_GETMESSAGE: a posted message the thread just took from its queue.
 unsafe extern "system" fn on_posted(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let _in = InHook::enter();
     if code == 0 /* HC_ACTION */ && lparam != 0 {
         let m = &*(lparam as *const MSG);
         seen(m.hwnd, m.message, m.wParam);
@@ -125,6 +141,7 @@ unsafe extern "system" fn on_posted(code: i32, wparam: WPARAM, lparam: LPARAM) -
 /// logoff, shutdown. The runtime handles none of them, so Windows ends the process after the handlers. Passed on (0 = not
 /// handled) once the volume is back.
 unsafe extern "system" fn on_console(_event: u32) -> BOOL {
+    let _in = InHook::enter();
     hold();
     0
 }
@@ -235,7 +252,7 @@ pub fn stop() -> bool {
     STOP.store(true, Ordering::SeqCst);
     let ev = EVENT.load(Ordering::SeqCst);
     if ev != 0 { unsafe { SetEvent(ev as _); } }
-    let Some(h) = THREAD.lock().ok().and_then(|mut t| t.take()) else { return true };
+    let Some(h) = THREAD.lock().ok().and_then(|mut t| t.take()) else { return IN_HOOK.load(Ordering::SeqCst) == 0 };
     let t0 = Instant::now();
     while !h.is_finished() {
         if t0.elapsed() > Duration::from_secs(5) {
@@ -246,6 +263,17 @@ pub fn stop() -> bool {
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = h.join();
+    // the hooks and the console handler are out (run), but a call already in one of them may still be running (in
+    // hold(), which now sees STOP): wait for it, or the DLL would go away under it
+    let t0 = Instant::now();
+    while IN_HOOK.load(Ordering::SeqCst) != 0 {
+        if t0.elapsed() > HOLD + Duration::from_secs(1) { log("close: a hook call did not return; not unloading"); return false; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // a call's last instructions after its count went down (or its first ones before it went up) are not counted:
+    // give them time, then look once more (as vi_link_stop does for the link thread; unloading is a development reload)
+    std::thread::sleep(Duration::from_millis(50));
+    if IN_HOOK.load(Ordering::SeqCst) != 0 { log("close: a hook call is still running; not unloading"); return false; }
     // no hook of ours is left that could set it
     if EVENT.swap(0, Ordering::SeqCst) != 0 { unsafe { CloseHandle(ev as _); } }
     true

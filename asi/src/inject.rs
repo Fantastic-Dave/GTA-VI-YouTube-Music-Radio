@@ -639,6 +639,13 @@ impl SpotifyVolume {
     unsafe fn lower(&mut self, playing: bool) {
         // one volume change at a time, and none down once the game is closing (close.rs puts it back on its own thread)
         let _ops = vol_ops();
+        // LOWERING before the closing() check, and close.rs's hold() notes the close before it reads LOWERING: either
+        // this sees the close and lowers nothing, or the close is held until close.rs's thread (waiting for VOL_OPS)
+        // has put back what this lowers
+        LOWERING.store(true, Ordering::SeqCst);
+        struct Lowering;
+        impl Drop for Lowering { fn drop(&mut self) { LOWERING.store(false, Ordering::SeqCst); } }
+        let _lowering = Lowering;
         if crate::close::closing() { return; }
         let sess = spotify_sessions();
         if sess.is_empty() { return; }
@@ -915,6 +922,9 @@ fn vol_ops() -> std::sync::MutexGuard<'static, ()> { VOL_OPS.lock().unwrap_or_el
 
 /// Spotify is lowered by us as far as the volume file says (close.rs's hold: is there anything to wait for).
 pub(crate) fn lowered() -> bool { vol_file().exists() }
+/// SpotifyVolume::lower is running (it may be about to write the volume file and lower Spotify).
+static LOWERING: AtomicBool = AtomicBool::new(false);
+pub(crate) fn lowering() -> bool { LOWERING.load(Ordering::SeqCst) }
 
 /// How long a closing game waits for Spotify's pause before it puts the volume back anyway (it takes a few milliseconds):
 /// a Spotify left at -80 dB is worse than one heard for a moment. First: the close is held back meanwhile (close.rs).

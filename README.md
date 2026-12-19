@@ -58,7 +58,9 @@ And with `album_art = true`, showing the cover of the song:
 * GTA VI, the Xbox Series build **1.0.2.1**, running on PC under a runtime that loads .asi files, from its own `mods`
   folder or through an .asi loader (see Install). [Tested Layers](#tested-layers) lists the ones tried so far.
   The DLL finds the game by its code; on any other game build it logs it and changes nothing.
-* The **Spotify desktop app** (Free or Premium), not the web player
+* The **Spotify desktop app** (Free or Premium), not the web player, with Settings > Display > "Show desktop overlay
+  when using media keys" on: the mod finds and controls Spotify through Windows' media controls, which that setting
+  turns off.
 * **Windows 11**. Windows 10 is untested: capturing one app's audio needs a recent Windows.
 
 ## Install
@@ -147,26 +149,29 @@ next game start, so no box comes up while you play.
 ## Tested Layers
 
 The runtimes (the compatibility layers that run the Xbox game on PC) all run the same game build, and the mod finds the
-game by its code, so it should work on any of them. Only a real run shows it does, and so far only larp, Larp-More-Better and
-VODKA have been tried.
+game by its code, so it should work on any of them. Only a real run shows it does, and so far only larp, Larp-More-Better,
+VODKA and YOTIKZ have been tried.
 
 | Runtime | Runtime version | Mod version | Result | Report |
 | --- | --- | --- | --- | --- |
 | larp | 1.3.0 | v0.3.2 | Works (short session) | c4k3ss (maintainer) |
 | larp | 1.3.0 | v0.3.1 | Works; can crash the game after a long session (fixed in v0.3.2-rc.1) | c4k3ss (maintainer) |
 | Larp-More-Better | 0.6.2 | v0.3.3-rc.2 | Works; boomboxes and portable radios showed the wrong song name (should be fixed in v0.3.3-rc.3) | [A6uh](../../issues/26) |
-| VODKA | 0.8.1 | v0.3.3-rc.3 | Works; Windows Defender flagged the exit guard on Windows 10 (#30) | [Robberyguy2000](../../issues/30) |
+| VODKA | 0.8.1 | v0.3.4-rc.1 | Works | c4k3ss (maintainer) |
+| VODKA | 0.8.1 | v0.3.3-rc.3 | Works; Windows Defender flagged the exit guard on Windows 10 (#30, fixed in v0.3.4-rc.1) | [Robberyguy2000](../../issues/30) |
 | VODKA | 0.7.6 | v0.3.3-rc.3 | Works | c4k3ss (maintainer) |
 | VODKA | 0.7.0 | v0.3.2 | Works; no song names and a slow first start (fixed in v0.3.3-rc.1), the apartment radio silent (fixed in v0.3.3-rc.3) | [killimren](../../issues/18) |
 | VODKA + VISE | 0.7.0 + VISE 0.5.0 | v0.3.2-rc.4 | Works | c4k3ss (maintainer) |
 | VODKA | 0.6.3 | v0.3.2-rc.2 | Works | c4k3ss (maintainer) |
+| YOTIKZ | 3.1 | v0.3.3 | Works | [yp6brb42vn-web](../../issues/35) |
 
 **Tried it on another runtime, or a newer version of one?** [Send a test report](../../issues/new?template=layer_report.yml)
 with your `vi_radio.log`. A working run helps as much as a broken one. The first report for each runtime or runtime
 version gets a row here, with your GitHub name and a link to your report.
 
-**Linux** (through Wine or Proton): untested, and unlikely to work, since the mod finds Spotify through Windows' own
-media controls and the Windows Spotify app.
+**Linux** (through Proton): this build doesn't work there, since it finds Spotify through Windows' own media controls
+and the Windows Spotify app. A Linux/Proton version lives on the [`linux`](../../tree/linux) branch, made, maintained
+and tested by [vantajem](../../issues/21). We can't test it ourselves.
 
 ## What It Touches
 
@@ -178,7 +183,7 @@ media controls and the Windows Spotify app.
   volume is kept in `vi_radio_spotify_volume.txt` until then. If the game ends any other way (a crash, "End process", a
   restart from the game's own menu), or Spotify has no sound output at that moment, the next game start puts it back (or
   raise Spotify in the volume mixer yourself).
-* **The game window's messages**, read-only: it watches the thread that owns the game window for the window being closed
+* **The game window's messages**: it watches the thread that owns the game window for the window being closed
   (two Windows message hooks on that one thread; nothing in other programs). While Spotify is turned down, the close
   waits about half a second, so Spotify can be paused and get its volume back first. A console handler does the same
   when the console the game was started from is closed or gets Ctrl+C.
