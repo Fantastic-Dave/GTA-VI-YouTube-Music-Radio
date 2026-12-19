@@ -63,7 +63,11 @@ const HIGH: u32 = 14400;                 // more than 300 ms queued: drop back t
 pub const V_LOW: f32 = 0.0001;           // Spotify's session volume while it plays through the game (-80 dB)
 const HOLD: Duration = Duration::from_millis(700); // after lowering a playing Spotify: Windows ramps it, don't feed meanwhile
 const HOLD_PAUSED: Duration = Duration::from_millis(150); // lowered while paused: nothing to ramp
-const PEAK_MAX: f32 = 2.0;               // a compensated packet louder than this = the volume is not where we think
+/// A compensated packet louder than this (+18 dB over full scale) = Spotify's volume is not where we think: Windows still
+/// ramping it, or someone raised it in the volume mixer (its lowest step, 1%, is already +40 dB). Not lower: a song can
+/// peak well over full scale (normalization off, the equalizer up), and since the 7.1 capture (#11/#19) such peaks come
+/// at their real level; at the old 2.0 they tripped the hold again and again, the music cutting out (#32).
+const PEAK_MAX: f32 = 8.0;
 const OUT_LATENCY: f64 = 0.03;           // the game's mix -> speakers (guess), for the dance clock
 
 /// The hook is in (vtable slot points at us).
@@ -288,8 +292,7 @@ pub fn push(data: Option<&[f32]>, frames: usize, now: f64) {
     if now < f64::from_bits(HOLD_UNTIL.load(Ordering::Relaxed)) { return; }
     let comp = capture_gain();
     if let Some(d) = data {
-        let peak = d.iter().fold(0f32, |m, x| m.max(x.abs())) * comp;
-        if peak > PEAK_MAX {
+        if too_loud(d, comp) {
             // the volume is ramping (or someone raised Spotify): this would be painfully loud; hold a bit
             GATED.fetch_add(1, Ordering::Relaxed);
             HOLD_UNTIL.store((now + 0.3).to_bits(), Ordering::Relaxed);
@@ -307,6 +310,9 @@ pub fn push(data: Option<&[f32]>, frames: usize, now: f64) {
     }
     W.store(w, Ordering::Release);
 }
+
+/// A captured packet that, given `comp`, would be far too loud to be a song (PEAK_MAX).
+fn too_loud(d: &[f32], comp: f32) -> bool { d.iter().fold(0f32, |m, x| m.max(x.abs())) * comp > PEAK_MAX }
 
 /// Build the 256-frame block for one tick from the ring (or silence).
 unsafe fn build(blk: &mut [f32; FRAMES * 3]) {
@@ -822,6 +828,21 @@ mod tests {
             assert!(s.ends_with("the second played on"), "{s}");
             assert!(take_overlap().is_none());
         }
+    }
+
+    #[test]
+    fn peak_gate_lets_loud_songs_through_and_holds_a_wrong_volume() {
+        use super::{too_loud, V_LOW};
+        let comp = 1.0 / V_LOW;
+        // what the capture sees of a song peaking at `peak` (full scale = 1) while Spotify's session is at `vol`
+        let packet = |peak: f32, vol: f32| vec![0.1 * vol, -peak * vol, 0.3 * vol, 0.2 * vol];
+        assert!(!too_loud(&packet(1.0, V_LOW), comp), "a song at full scale");
+        assert!(!too_loud(&packet(3.0, V_LOW), comp), "normalization off, equalizer up (#32): +9.5 dB peaks");
+        assert!(!too_loud(&packet(7.9, V_LOW), comp), "up to +18 dB");
+        assert!(too_loud(&packet(0.5, 0.01), comp), "Spotify raised to 1% in the mixer: +40 dB, even a quiet song");
+        assert!(too_loud(&packet(1.0, 0.002), comp), "Windows still ramping down from full volume");
+        assert!(too_loud(&packet(0.3, 1.0), comp), "Spotify back at full volume under the x10000 gain");
+        assert!(!too_loud(&[0.0; 8], comp), "silence");
     }
 
     #[test]
