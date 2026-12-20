@@ -357,6 +357,7 @@ fn run() {
 
 /// Read the settings and check. `interactive` (launch): an update in `ask` mode is asked about.
 fn check_now(dir: &Path, me: &Path, interactive: bool) {
+    crate::config::ensure();
     let (m, bad) = Modes::parse(&std::fs::read_to_string(dir.join("vi_radio.toml")).unwrap_or_default());
     for b in bad { log(&format!("update: `{b}` in vi_radio.toml is not on, ask or off; the default is used")); }
     if m.stable == Mode::Off {

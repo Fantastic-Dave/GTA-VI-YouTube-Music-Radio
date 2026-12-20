@@ -26,6 +26,7 @@ pub mod icon;
 #[cfg(feature = "dev")] pub mod rec;
 pub mod songs;
 pub mod silence;
+pub mod config;
 pub mod player;
 pub mod link;
 pub mod artists;

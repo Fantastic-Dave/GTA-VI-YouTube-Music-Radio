@@ -101,6 +101,8 @@ play, pause and skip.
    it carries on.
 
 To change what's playing, Alt+Tab to the app and start another playlist: the station follows within a second.
+Settings (station name, fade-in, volume and more) are in `vi_radio.toml`, written next to `vi_radio.asi` the first time
+the game runs: see [Settings](#settings).
 If the app was closed when you tuned in, the mod opens it for you; press play in it once and tune in again.
 
 ### If it doesn't work
@@ -117,8 +119,15 @@ If the app was closed when you tuned in, the mod opens it for you; press play in
 
 ## Settings
 
-Settings go in a `vi_radio.toml` text file next to `vi_radio.asi`, one per line, e.g. `album_art = true`. All are
-optional; without the file everything works as described above.
+The first time the game runs with the mod, it writes a **`vi_radio.toml`** file next to `vi_radio.asi` that lists every
+setting with a short explanation, each switched off with a `#` at its default. To change one:
+
+1. Open `vi_radio.toml` in Notepad.
+2. Delete the `#` at the start of the setting's line, e.g. `# fade_in_ms = 2000` becomes `fade_in_ms = 2000`.
+3. Change the value, save, and restart the game.
+
+The mod never changes a `vi_radio.toml` that's already there (your edits are safe). Delete it and a fresh one is written
+at the next game start, for example to see settings added by an update.
 
 ### Playing your music
 
@@ -243,7 +252,8 @@ Windows' own media controls and per-app audio capture.
   `vi_radio.asi` (or `vi_radio.dll`) from GitHub. Nothing else is fetched, and nothing is sent but a plain HTTPS
   request (user agent `vi_radio/<version>`). `auto_update = off` turns it off.
 * **A message box**, only with `auto_update = ask` (or `auto_update_rc = ask`) and only when an update is out.
-* **Files next to the DLL**: `vi_radio.log` (what it did; look here if something is off; past 4 MB it starts again
+* **Files next to the DLL**: `vi_radio.toml` (your settings; written once if missing, never changed after),
+  `vi_radio.log` (what it did; look here if something is off; past 4 MB it starts again
   and the old one is kept as `vi_radio.log.old`), `vi_radio_state.json`,
   `vi_radio_player_volume.txt`; after an update `vi_radio.asi.old` and `vi_radio_update.txt` for a while.
 

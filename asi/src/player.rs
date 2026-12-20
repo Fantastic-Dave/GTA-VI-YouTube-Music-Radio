@@ -38,6 +38,7 @@ struct Cfg { exes: Vec<String>, ids: Vec<String>, path: Option<PathBuf>, launch:
 fn cfg() -> &'static Cfg {
     static C: OnceLock<Cfg> = OnceLock::new();
     C.get_or_init(|| {
+        crate::config::ensure();
         let toml = std::fs::read_to_string(crate::our_dir().join("vi_radio.toml")).unwrap_or_default();
         let c = parse(&toml);
         log(&format!("player: station \"{}\": YouTube Music via processes [{}], media session ids containing [{}]{}{}",
@@ -79,6 +80,9 @@ fn raw_value(toml: &str, key: &str) -> Option<String> {
 
 /// The station's name on the wheel (`station_name`, else STATION_NAME).
 pub fn station_name() -> &'static str { &cfg().name }
+
+#[cfg(test)]
+pub fn station_name_for_test(toml: &str) -> String { parse(toml).name }
 
 /// A media session's app id (SourceAppUserModelId) is the player's.
 pub fn is_session(app_id: &str) -> bool {
