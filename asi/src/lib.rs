@@ -66,8 +66,15 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static mut INSTANCE: HANDLE = std::ptr::null_mut();
 
 /// Log file next to the DLL: vi_radio.log (append).
+/// vi_radio.log is started again (the old one kept as vi_radio.log.old) once it is this big, so a long-running game
+/// does not grow it without end.
+const LOG_MAX: u64 = 4 << 20;
+
 pub fn log(msg: &str) {
     let path = our_dir().join("vi_radio.log");
+    if std::fs::metadata(&path).map(|m| m.len() > LOG_MAX).unwrap_or(false) {
+        let _ = std::fs::rename(&path, path.with_extension("log.old"));
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let _ = writeln!(f, "{:>6} {}", t % 100000, msg);

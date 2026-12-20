@@ -16,6 +16,8 @@ work (see [Credits](#credits)).
   album, your likes, a mix) is what the station plays
 * **Through the game's audio** - plays from the car's speakers like any station, with the game's radio volume, and
   as loud as the game's own stations
+* **Fades in** - each time you tune in, the music rises gently from silence over two seconds instead of starting at
+  full volume
 * **Follows the radio** - tune to it and YouTube Music plays, tune away and it pauses (or, with
   `continuous_playback = true`, plays on unheard, like a live station)
 * **Starts the app for you** - tune to the station with the app closed and it is opened (once per game session)
@@ -139,6 +141,7 @@ would clip.
 | --- | --- | --- |
 | `station_name = "My Tunes"` | `YouTube Music` | The station's name on the wheel (up to 32 characters) |
 | `album_art = true` | `false` | Shows the playing song's cover as the station's icon (cropped square) |
+| `fade_in_ms = 3000` | `2000` | How long the station takes to rise from silence each time you tune in (milliseconds, 0 to 10000; `0` = straight in at full volume) |
 | `volume_db = 4` | `0` | The station louder (or, negative, quieter) than the game's stations, -20 to +10 |
 | `controller_skip = false` | `true` | Turns off skipping with the controller |
 | `pause_on_start = false` | `true` | YouTube Music already playing when the game world loads is paused, so it only plays through the station. `false` leaves it playing on your PC; the station takes it over while you listen and gives it back playing when you tune away |
@@ -222,8 +225,10 @@ Windows' own media controls and per-app audio capture.
 * **The app's volume in the Windows volume mixer**: while the station plays, the app's own output is turned down to
   -80 dB, so you only hear it through the game, and it is put back when you tune away or close the game. The old
   volume is kept in `vi_radio_player_volume.txt` until then, so after a crash the next start puts it back (or raise
-  the app in the volume mixer yourself). Muting the app in the mixer would silence the station too, so it is unmuted
-  while the station plays and muted again afterwards.
+  the app in the volume mixer yourself). It stays lowered while the app is paused between tune-ins, so tuning back in
+  never starts it at full volume on your PC; its volume comes back as soon as you play it on the PC yourself, and when
+  the game exits. Muting the app in the mixer would silence the station too, so it is unmuted while the station plays
+  and muted again afterwards.
 * **The app's playback**: it plays, pauses and skips through Windows' media controls (the ones your keyboard's media
   keys use), and reads the song, artists and (with `album_art = true`) the cover from them. It never signs in, never
   sees your Google account, and sends nothing to YouTube.
@@ -238,7 +243,8 @@ Windows' own media controls and per-app audio capture.
   `vi_radio.asi` (or `vi_radio.dll`) from GitHub. Nothing else is fetched, and nothing is sent but a plain HTTPS
   request (user agent `vi_radio/<version>`). `auto_update = off` turns it off.
 * **A message box**, only with `auto_update = ask` (or `auto_update_rc = ask`) and only when an update is out.
-* **Files next to the DLL**: `vi_radio.log` (what it did; look here if something is off), `vi_radio_state.json`,
+* **Files next to the DLL**: `vi_radio.log` (what it did; look here if something is off; past 4 MB it starts again
+  and the old one is kept as `vi_radio.log.old`), `vi_radio_state.json`,
   `vi_radio_player_volume.txt`; after an update `vi_radio.asi.old` and `vi_radio_update.txt` for a while.
 
 ## How It Works

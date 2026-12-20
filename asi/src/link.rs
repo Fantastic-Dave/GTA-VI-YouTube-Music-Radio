@@ -161,6 +161,9 @@ fn run() {
         log(&format!("link: volume_db = {db:+.1}: the station plays {:.1} dB {} than the game's own stations", db.abs(),
             if db > 0.0 { "louder" } else { "quieter" }));
     }
+    let fade = fade_in_ms(&toml);
+    crate::inject::set_fade_in_ms(fade);
+    if fade != crate::inject::FADE_IN_MS_DEFAULT { log(&format!("link: fade_in_ms = {fade}: the station rises from silence over {:.1} s when tuned in", fade as f64 / 1000.0)); }
     let mut l = Link { vol: crate::inject::SpotifyVolume::new(), last_stats: Instant::now(), left_at: None, last_want: false,
                        last_playing: false, mgr: None, next_mgr_try: Instant::now(), ours_playing: false, last_state: String::new(),
                        last_song: (String::new(), String::new()), last_err: String::new(),
@@ -169,7 +172,7 @@ fn run() {
                        last_carrier: f32::NAN.to_bits(), last_sid: 0x10000, pause_on_start: true, continuous: false, start_check: None,
                        was_playing: false, loud, local: None, local_until: None,
                        art: crate::art::Art::new(toml_bool(&toml, "album_art").unwrap_or(false)), diag: crate::diag::Diag::new() };
-    if l.loud.is_on() { crate::files::start(l.loud.file_keys()); } // local files measured before they play
+    // (Spotify's local files were measured here by a scan thread; YouTube Music has none, so it is not started)
     l.pause_on_start = toml_bool(&toml, "pause_on_start").unwrap_or(true);
     if l.pause_on_start { l.start_check = Some(Instant::now() + START_CHECK); } else { log("link: pause_on_start = false: YouTube Music playing outside the game is left alone"); }
     l.continuous = toml_bool(&toml, "continuous_playback").unwrap_or(false);
@@ -663,6 +666,11 @@ fn toml_bool(toml: &str, key: &str) -> Option<bool> {
 fn volume_db(toml: &str) -> Option<f32> {
     toml_num(toml, "volume_db").map(|v| v.clamp(VOLUME_DB.0, VOLUME_DB.1) as f32).filter(|v| *v != 0.0)
 }
+/// `fade_in_ms = 3000`: how long the station takes to rise from silence when tuned in, 0 (at once) to FADE_IN_MS_MAX.
+fn fade_in_ms(toml: &str) -> u32 {
+    toml_num(toml, "fade_in_ms").map(|v| v.clamp(0.0, crate::inject::FADE_IN_MS_MAX as f64).round() as u32)
+        .unwrap_or(crate::inject::FADE_IN_MS_DEFAULT)
+}
 /// volume_db's range. The game's stations reach its output at about -23 LUFS (measured 2026-12-10), and loud songs
 /// peak up to about 13 dB above their loudness: from about +10 dB the loudest would reach full scale there.
 const VOLUME_DB: (f64, f64) = (-20.0, 10.0);
@@ -714,6 +722,11 @@ mod tests {
         assert_eq!(volume_db("volume_db = -99"), Some(-20.0));
         assert_eq!(volume_db("volume_db = 0"), None);
         assert_eq!(volume_db("volume_db = loud"), None);
+        assert_eq!(fade_in_ms(""), 2000);
+        assert_eq!(fade_in_ms("fade_in_ms = 0"), 0);
+        assert_eq!(fade_in_ms("fade_in_ms = 3500 # slower"), 3500);
+        assert_eq!(fade_in_ms("fade_in_ms = 60000"), 10_000);
+        assert_eq!(fade_in_ms("fade_in_ms = slow"), 2000);
         assert_eq!(toml_bool("", "pause_on_start"), None);
         assert_eq!(toml_bool("pause_on_start = false\n", "pause_on_start"), Some(false));
         assert_eq!(toml_bool("# radio\n  Pause_On_Start=TRUE  # yes\nauto_update = false", "pause_on_start"), Some(true));

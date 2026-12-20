@@ -54,7 +54,7 @@ pub(crate) const WP_HEADROOM: usize = 0xec;
 const HEADROOM_MAX: f32 = 24.0;          // dB; anything else read there = not a headroom, leave the block as it is
 
 const SR: f64 = 48000.0;
-const NFR: usize = 1 << 16;              // ring frames (1.37 s), stereo f32
+const NFR: usize = 1 << 15;              // ring frames (0.68 s, 256 KB), stereo f32: over twice HIGH
 const PREROLL: u32 = 2880;               // start (again) once 60 ms are queued
 const HIGH: u32 = 14400;                 // more than 300 ms queued: drop back to PREROLL (only after a stall)
 pub const V_LOW: f32 = 0.0001;           // Spotify's session volume while it plays through the game (-80 dB)
@@ -77,6 +77,21 @@ static FEED: AtomicBool = AtomicBool::new(false);
 static COMP: AtomicU32 = AtomicU32::new(0x3f80_0000);
 /// No feeding before this QPC time (f64 bits): the volume ramp after lowering.
 static HOLD_UNTIL: AtomicU64 = AtomicU64::new(0);
+/// Fade-in (YouTube Music build): each time the station starts being heard (tuned in, or back after more than FADE_GAP
+/// with no wave player of ours) its audio starts silent and rises to full over fade_in_ms. A dB-linear ramp from
+/// FADE_FLOOR_DB to 0 dB, which the ear hears as an even rise, with the first FADE_ONSET of it ramped up from true
+/// silence so there is no click. After an underrun (the ring ran dry mid-song) it comes back over FADE_RESUME instead.
+/// Only the tick's builder (build) touches FADE / FADE_STEP / LAST_TICK, one at a time (ordered by CLOCK).
+static FADE: AtomicU32 = AtomicU32::new(0);         // fade position 0..1 (f32 bits)
+static FADE_STEP: AtomicU32 = AtomicU32::new(0);    // position added per block (f32 bits)
+static FADE_MS: AtomicU32 = AtomicU32::new(FADE_IN_MS_DEFAULT);
+static LAST_TICK: AtomicU32 = AtomicU32::new(0);
+pub const FADE_IN_MS_DEFAULT: u32 = 2000;
+pub const FADE_IN_MS_MAX: u32 = 10_000;
+const FADE_GAP: u32 = 94;                // mixer ticks (0.5 s) without ours = the station was not being heard
+const FADE_FLOOR_DB: f32 = -48.0;
+const FADE_ONSET: f32 = 0.05;
+const FADE_RESUME_MS: u32 = 60;
 /// Output gain (f32 bits), vi_inject_gain.
 static GAIN: AtomicU32 = AtomicU32::new(0x3f80_0000);
 /// A local file's loudness gain as applied now (dB, f32 bits), ramping to loud::target_db().
@@ -304,11 +319,16 @@ pub fn push(data: Option<&[f32]>, frames: usize, now: f64) {
 }
 
 /// Build the 256-frame block for one tick from the ring (or silence).
-unsafe fn build(blk: &mut [f32; FRAMES * 3]) {
+unsafe fn build(blk: &mut [f32; FRAMES * 3], tick: u32) {
     let w = W.load(Ordering::Acquire);
     let mut r = R.load(Ordering::Relaxed);
     let mut avail = w.wrapping_sub(r);
     let mut ok = false;
+    // fade-in: tuned in (or back after a gap): start from silence
+    if tick.wrapping_sub(LAST_TICK.swap(tick, Ordering::Relaxed)) > FADE_GAP || !FEED.load(Ordering::Relaxed) {
+        fade_restart(FADE_MS.load(Ordering::Relaxed));
+    }
+    let was_primed = PRIMED.load(Ordering::Relaxed);
     if !FEED.load(Ordering::Relaxed) || avail > NFR as u32 {
         r = w; PRIMED.store(false, Ordering::Relaxed);
     } else {
@@ -319,15 +339,20 @@ unsafe fn build(blk: &mut [f32; FRAMES * 3]) {
         }
     }
     let want = crate::loud::target_db();
+    // back after an underrun with the fade done: a short ramp, not a click (an unfinished fade just goes on)
+    if ok && !was_primed && f(&FADE) >= 1.0 { fade_restart(FADE_RESUME_MS); }
     if ok {
         // a local file's loudness gain (loud.rs): ramped, across the block sample by sample
         let cur = f(&NORM_DB);
         let step = crate::loud::RAMP_DB_PER_S * FRAMES as f32 / SR as f32;
         let next = if want > cur { (cur + step).min(want) } else { (cur - step).max(want) };
         NORM_DB.store(next.to_bits(), Ordering::Relaxed);
+        // the fade-in, across the block too
+        let (p0, p1) = (f(&FADE), (f(&FADE) + f(&FADE_STEP)).min(1.0));
+        FADE.store(p1.to_bits(), Ordering::Relaxed);
         let g = f(&GAIN);
-        let g0 = g * 10f32.powf(cur / 20.0);
-        let dg = (g * 10f32.powf(next / 20.0) - g0) / FRAMES as f32;
+        let g0 = g * 10f32.powf(cur / 20.0) * fade_gain(p0);
+        let dg = (g * 10f32.powf(next / 20.0) * fade_gain(p1) - g0) / FRAMES as f32;
         for k in 0..FRAMES {
             let gk = g0 + dg * k as f32;
             let at = ((r as usize + k) & (NFR - 1)) * 2;
@@ -364,7 +389,7 @@ unsafe fn replace(wp: usize) {
     let mut lost = false;
     if old != tick && CLOCK.compare_exchange(old, tick, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
         close_tick(tick);
-        build(&mut (*cell)[par]);
+        build(&mut (*cell)[par], tick);
         READY.store(tick, Ordering::Release);
     } else {
         // another wave player of the station builds this tick's block: wait for it (microseconds); if that takes too
@@ -489,6 +514,23 @@ pub unsafe fn teardown() {
 
 /// vi_radio.toml volume_db (link.rs): the output gain, in dB. Only what the game plays (build) changes; the capture, its
 /// loudness measurements and the peak gate stay before it.
+/// The fade position (0..1) as a gain: dB-linear from FADE_FLOOR_DB, the first FADE_ONSET up from true silence.
+fn fade_gain(p: f32) -> f32 {
+    if p >= 1.0 { return 1.0; }
+    if p <= 0.0 { return 0.0; }
+    10f32.powf(FADE_FLOOR_DB * (1.0 - p) / 20.0) * (p / FADE_ONSET).min(1.0)
+}
+
+/// Start the fade from silence, to full over `ms` (0 = no fade).
+fn fade_restart(ms: u32) {
+    let step = if ms == 0 { 1.0 } else { (FRAMES as f32 * 1000.0 / SR as f32 / ms as f32).min(1.0) };
+    FADE.store(if ms == 0 { 1f32 } else { 0f32 }.to_bits(), Ordering::Relaxed);
+    FADE_STEP.store(step.to_bits(), Ordering::Relaxed);
+}
+
+/// vi_radio.toml `fade_in_ms`: how long the station takes to rise from silence when tuned in (0 = at once).
+pub fn set_fade_in_ms(ms: u32) { FADE_MS.store(ms.min(FADE_IN_MS_MAX), Ordering::Relaxed); }
+
 pub fn set_volume_db(db: f32) { GAIN.store(10f32.powf(db / 20.0).to_bits(), Ordering::SeqCst); }
 
 /// inject.py call vi_inject_gain <hex>: output gain in 1/1000 (0x3e8 = 1.0).
@@ -616,7 +658,15 @@ impl SpotifyVolume {
         } else {
             if FEED.swap(false, Ordering::SeqCst) { log("inject: feeding off"); }
             if self.saved.is_some() {
-                // after the link paused Spotify, so its full-volume tail is not heard
+                // YouTube Music build: while the app is paused (we paused it on tuning away) it stays lowered, so the
+                // next tune-in does not start it at full volume on the PC while Windows ramps it down (heard as a
+                // loud second). Its volume comes back when it plays on the PC (the player starts it there, or it is
+                // handed back playing), and when the game exits (shutdown, or the exit guard after a crash).
+                if !playing && !hand_back {
+                    self.restore_due = None;
+                    return;
+                }
+                // after the link paused it, so its full-volume tail is not heard
                 let due = *self.restore_due.get_or_insert_with(|| Instant::now() + Duration::from_millis(600));
                 if Instant::now() >= due { self.restore_now(); }
             }
@@ -752,7 +802,7 @@ fn parse_saved(t: &str) -> (f32, bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_saved, saved_hand_back, saved_owner};
+    use super::{f, fade_gain, fade_restart, parse_saved, saved_hand_back, saved_owner, FADE, FADE_STEP};
 
     #[test]
     fn overlap_episodes_are_logged() {
@@ -806,6 +856,27 @@ mod tests {
         assert_eq!(outgoing(2, [1, 1], [a, b], 1, false), 0, "one wave player twice");
         assert_eq!(outgoing(2, [1, 2], [f32::NAN.to_bits(), b], 1, false), 0, "not a headroom");
         assert_eq!(outgoing(2, [1, 2], [a, 99f32.to_bits()], 1, false), 0, "not a headroom");
+    }
+
+    #[test]
+    fn fade_in_rises_evenly_from_silence() {
+        assert_eq!(fade_gain(0.0), 0.0);
+        assert_eq!(fade_gain(1.0), 1.0);
+        let mut last = 0.0;
+        for i in 1..=100 {
+            let g = fade_gain(i as f32 / 100.0);
+            assert!(g > last && g <= 1.0, "not rising at {i}: {g} after {last}");
+            last = g;
+        }
+        // halfway is about -24 dB: an even rise in loudness, not a jump at the end
+        let half = 20.0 * fade_gain(0.5).log10();
+        assert!((half + 24.0).abs() < 0.5, "{half}");
+        // 2 s at 187.5 blocks/s
+        fade_restart(2000);
+        let blocks = (1.0 / f(&FADE_STEP)).ceil() as u32;
+        assert!((374..=376).contains(&blocks), "{blocks}");
+        fade_restart(0);
+        assert_eq!(f(&FADE), 1.0);
     }
 
     #[test]
