@@ -319,3 +319,10 @@ mod tests {
         assert!(still_closing(5_000, 4_000)); // a later close noted between two reads of the clock
     }
 }
+
+/// Up to v0.3.x a game lowering the app started `rundll32 vi_radio.asi,vi_guard <pid>` to put the volume back after
+/// the game ended (see the top of this file). A copy updated while the game runs is replaced on disk before that game
+/// ends, so its guard can start on the new file: without this entry rundll32 shows "Missing entry: vi_guard". It does
+/// nothing now: the volume is put back as the game window closes, or by the next game start (vi_radio_player_volume.txt).
+#[no_mangle]
+pub unsafe extern "system" fn vi_guard(_hwnd: usize, _hinst: usize, _cmd: *const u8, _show: i32) {}
