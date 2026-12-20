@@ -12,7 +12,7 @@
 //! that both dance conditions run first (0xfbbb52; then beat-grid count + BPM 30..220, station +0x380, track-ID marker
 //! +0xbc/+0xc0 at the playback time, count 0 = id 1) and the dance-blocked reason 0x8dc170 (0x8dc1dd; reads +0xdc = 0
 //! = no song text). Those go through station_stream() with the same rule.
-//! No dancing to silence: the fake is only handed out while Spotify says it is playing (MUSIC, set by link.rs).
+//! No dancing to silence: the fake is only handed out while YouTube Music says it is playing (MUSIC, set by link.rs).
 //! Tempo: 120 BPM until beat.rs has the song's own tempo; then each hand-out writes that BPM (+0x360) and the beat
 //! offset (+0x364) for the fake's clock (QPC seconds since install, the clock beat.rs stamps beats with).
 //! The fake lives in its own page with machine-code vtable stubs (no pointer into this DLL), so a stale reference after
@@ -39,10 +39,10 @@ const O_VTABLE: usize = 0x400; const NVT: usize = 64; const O_RET0: usize = 0x60
 const O_THUNK: usize = 0x620; const O_THUNK2: usize = 0x640;
 
 static PAGE: AtomicUsize = AtomicUsize::new(0);
-/// Spotify is playing (link.rs keeps it current; true until the link has seen Spotify once, so a DLL without the link
+/// YouTube Music is playing (link.rs keeps it current; true until the link has seen YouTube Music once, so a DLL without the link
 /// still dances)
 pub static MUSIC: AtomicBool = AtomicBool::new(true);
-static NO_MUSIC: AtomicUsize = AtomicUsize::new(0); // fakes withheld because Spotify was not playing (vi_dance_stats)
+static NO_MUSIC: AtomicUsize = AtomicUsize::new(0); // fakes withheld because YouTube Music was not playing (vi_dance_stats)
 static INSTALLED: AtomicUsize = AtomicUsize::new(0); // bitmask of patched sites
 static FIRST: AtomicBool = AtomicBool::new(false);
 // diagnostics (vi_dance_stats): calls per site, and while our station is current: what the ped's station lookup gave
@@ -111,7 +111,7 @@ unsafe fn fake_or(st: usize, s: usize, si: usize) -> usize {
     let since = crate::beat::now_s() - base;
     let t = since % 3600.0 + 1.0;
     std::ptr::write_unaligned((page + O_TIME) as *mut f64, t);
-    // the Spotify song's tempo and a beat on the same clock (beat.rs); the beat offset is where a beat falls on that
+    // the YouTube Music song's tempo and a beat on the same clock (beat.rs); the beat offset is where a beat falls on that
     // clock, within one beat (a real stream: 88.17 BPM, offset 0.484 s)
     if let Some((bpm, at)) = crate::beat::current() {
         let bpm = bpm.clamp(30.0, 220.0);

@@ -1,8 +1,8 @@
 //! The song's album cover as the wheel icon (`album_art = true` in vi_radio.toml; off by default). The media session
-//! gives Spotify's cover as a thumbnail stream; it is decoded, cropped to the middle square, scaled to 256x256 RGBA and
-//! handed to icon.rs, which shows it in place of the Spotify icon. A song with no cover shows the Spotify icon.
+//! gives YouTube Music's cover as a thumbnail stream; it is decoded, cropped to the middle square, scaled to 256x256 RGBA and
+//! handed to icon.rs, which shows it in place of the YouTube Music icon. A song with no cover shows the YouTube Music icon.
 //!
-//! Spotify can update the thumbnail a moment after the title, so each song's cover is read at once and then several
+//! YouTube Music can update the thumbnail a moment after the title, so each song's cover is read at once and then several
 //! times in its first seconds (FETCH_AT). A read only decodes when the thumbnail's bytes differ from the last decoded
 //! (a few ms otherwise); a read that gives the cover already shown changes nothing.
 use crate::log;
@@ -19,7 +19,7 @@ use windows_core::Interface;
 const FETCH_AT: [Duration; 9] = [Duration::ZERO, Duration::from_millis(400), Duration::from_millis(800),
     Duration::from_millis(1200), Duration::from_millis(1600), Duration::from_millis(2000), Duration::from_millis(3000),
     Duration::from_millis(4500), Duration::from_secs(6)];
-/// Thumbnails bigger than this are not decoded (Spotify's are about 300x300 JPEGs, tens of KB).
+/// Thumbnails bigger than this are not decoded (YouTube Music's are about 300x300 JPEGs, tens of KB).
 const MAX_STREAM: u64 = 16 << 20;
 const MAX_SIDE: u32 = 8192;
 const SIDE: u32 = crate::icon::W as u32;
@@ -40,7 +40,7 @@ impl Art {
     }
 
     /// A read is due now (the link loop wakes up for it). Only in the song's read window: a tick that never gets to
-    /// tick() (Spotify closed) does not keep the loop awake after it.
+    /// tick() (YouTube Music closed) does not keep the loop awake after it.
     pub fn due(&self) -> bool {
         self.on && self.started.is_some_and(|s| self.next < FETCH_AT.len() && s.elapsed() >= FETCH_AT[self.next]
             && s.elapsed() < FETCH_AT[FETCH_AT.len() - 1] + Duration::from_secs(1))
@@ -210,7 +210,7 @@ mod tests {
 }
 
 /// Live check (not in the game): VI_ART_OUT=<file> cargo test --lib art::live -- --ignored --nocapture
-/// writes the current Spotify song's cover as 256x256 RGBA.
+/// writes the current YouTube Music song's cover as 256x256 RGBA.
 #[cfg(test)]
 mod live {
     #[test]
@@ -221,7 +221,7 @@ mod live {
         let sessions = mgr.GetSessions().unwrap();
         for i in 0..sessions.Size().unwrap() {
             let s = sessions.GetAt(i).unwrap();
-            if !s.SourceAppUserModelId().unwrap().to_string().to_lowercase().contains("spotify") { continue; }
+            if !s.SourceAppUserModelId().unwrap().to_string().to_lowercase().contains("youtube") { continue; }
             let p = s.TryGetMediaPropertiesAsync().unwrap().join().unwrap();
             let t0 = std::time::Instant::now();
             let (raw, stream) = super::thumbnail(&p).unwrap().expect("a thumbnail");

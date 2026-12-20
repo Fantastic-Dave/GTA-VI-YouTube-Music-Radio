@@ -1,4 +1,4 @@
-//! Our station must never get a music stream of its own while Spotify plays outside the game (since item 3 the guard
+//! Our station must never get a music stream of its own while YouTube Music plays outside the game (since item 3 the guard
 //! passes them while inject.rs overwrites everything the station plays: set_pass). station::create_stream
 //! (image+0x245e150, `(station, request) -> stream or 0`) has nine call sites: the station's own ensure_streams
 //! (image+0x2199c0, four creates), the script-native radio paths (0x2460c80 via 0x451ea1e, 0x2461e60 via 0x4521508,

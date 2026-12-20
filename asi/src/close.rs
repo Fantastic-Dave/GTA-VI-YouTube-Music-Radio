@@ -1,4 +1,4 @@
-//! The game window is being closed: Spotify's volume back before the process ends (inject.rs restore_on_close).
+//! The game window is being closed: YouTube Music's volume back before the process ends (inject.rs restore_on_close).
 //!
 //! Up to v0.3.3 a helper process did this after the game had ended (rundll32 with this DLL); Windows Defender took it
 //! for a trojan (issue #30). Now no process is started, so it has to happen while the game process is still there.
@@ -15,10 +15,10 @@
 //! own a game window only (SetWindowsHookExW with that thread's id; no other process is touched, and the window
 //! procedures stay as they are: the runtime treats a subclassed window differently): WH_CALLWNDPROC for messages sent
 //! to the window and WH_GETMESSAGE for posted ones. Both run before the window procedure gets the message. The hook notes
-//! the time, sets an event and, only if Spotify is lowered, holds the message back (HOLD at most) until a thread of ours
-//! (COM set up on it, nothing else to do) has paused Spotify, waited for its last sound and put the volume back: the
-//! runtime does not start to close before that, so the volume is back when the process ends, and Spotify is not heard on
-//! the PC at its full volume. The link thread sees closing() and neither lowers Spotify nor asks it to play.
+//! the time, sets an event and, only if YouTube Music is lowered, holds the message back (HOLD at most) until a thread of ours
+//! (COM set up on it, nothing else to do) has paused YouTube Music, waited for its last sound and put the volume back: the
+//! runtime does not start to close before that, so the volume is back when the process ends, and YouTube Music is not heard on
+//! the PC at its full volume. The link thread sees closing() and neither lowers YouTube Music nor asks it to play.
 //! Should the process still be there LATCH later (another runtime, a close that was refused), the station carries on.
 //! For the console, a console handler of ours does the same before it passes the event on.
 //!
@@ -40,10 +40,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WH_CALLWNDPROC, WH_GETMESSAGE, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_SYSCOMMAND, WS_EX_TOOLWINDOW,
 };
 
-/// After a close was seen, Spotify is left alone this long (the runtime ends the process about 1 s after it).
+/// After a close was seen, YouTube Music is left alone this long (the runtime ends the process about 1 s after it).
 const LATCH: Duration = Duration::from_secs(10);
-/// The close is held back this long at most, while our thread pauses Spotify and puts the volume back (about half a
-/// second; with Spotify not lowered it is not held at all). A window counts as hung after 5 s, and Windows gives a
+/// The close is held back this long at most, while our thread pauses YouTube Music and puts the volume back (about half a
+/// second; with YouTube Music not lowered it is not held at all). A window counts as hung after 5 s, and Windows gives a
 /// closing console's handlers 5 s in all, the runtime's own after ours.
 const HOLD: Duration = Duration::from_millis(1500);
 /// Game windows watched (a runtime has one; a few spare).
@@ -59,7 +59,7 @@ static WINDOWS: [AtomicUsize; MAX_WINDOWS] = [const { AtomicUsize::new(0) }; MAX
 static T0: OnceLock<Instant> = OnceLock::new();
 /// Closes our thread has dealt with (the volume is back, or there was nothing to put back).
 static HANDLED: AtomicU64 = AtomicU64::new(0);
-/// The close being dealt with is held back (hold): there is time to wait for Spotify's last sound.
+/// The close being dealt with is held back (hold): there is time to wait for YouTube Music's last sound.
 static HELD: AtomicBool = AtomicBool::new(false);
 /// Calls into our hook procedures and console handler that have not returned yet (on the game window's thread, on
 /// Windows' console thread). An unload waits for 0 after the hooks are out: one of them can be inside hold() for up to
@@ -71,7 +71,7 @@ impl Drop for InHook { fn drop(&mut self) { IN_HOOK.fetch_sub(1, Ordering::SeqCs
 
 fn now_ms() -> u64 { T0.get().map_or(1, |t| t.elapsed().as_millis() as u64 + 1) }
 
-/// A close of the game window was seen less than LATCH ago: Spotify is not to be lowered or asked to play.
+/// A close of the game window was seen less than LATCH ago: YouTube Music is not to be lowered or asked to play.
 pub fn closing() -> bool { still_closing(CLOSE_AT.load(Ordering::SeqCst), now_ms()) }
 fn still_closing(at_ms: u64, now_ms: u64) -> bool { at_ms != 0 && now_ms.saturating_sub(at_ms) < LATCH.as_millis() as u64 }
 
@@ -93,12 +93,12 @@ fn seen(hwnd: HWND, message: u32, wparam: WPARAM) {
     if !ends_window(message, wparam) || !watched(hwnd as usize) { return; }
     hold();
 }
-/// Wake our thread and, if Spotify is lowered, wait until it has put the volume back. A close comes as several messages
+/// Wake our thread and, if YouTube Music is lowered, wait until it has put the volume back. A close comes as several messages
 /// (SC_CLOSE, WM_CLOSE, WM_DESTROY): only the first finds it lowered.
 fn hold() {
     let before = HANDLED.load(Ordering::SeqCst);
     // the close noted first: a lowering that starts after this sees closing() and lowers nothing; one already under way
-    // (lowering()) is waited for like a lowered Spotify (inject.rs SpotifyVolume::lower)
+    // (lowering()) is waited for like a lowered YouTube Music (inject.rs PlayerVolume::lower)
     CLOSE_AT.store(now_ms(), Ordering::SeqCst);
     // Read LOWERING first: if lower() has finished, its recovery file is visible to the following check.
     let lowered = crate::inject::lowering() || crate::inject::lowered();
@@ -207,7 +207,7 @@ impl Drop for Hooks {
     }
 }
 
-/// After the link starts (lib.rs): from then on Spotify can be lowered.
+/// After the link starts (lib.rs): from then on YouTube Music can be lowered.
 pub fn start() {
     let mut t = match THREAD.lock() { Ok(t) => t, Err(_) => return };
     if t.is_some() { return; }
@@ -239,7 +239,7 @@ fn run() {
             let still_playing = crate::inject::restore_on_close(HELD.swap(false, Ordering::SeqCst));
             HANDLED.fetch_add(1, Ordering::SeqCst);
             // the pause did not get through in time, so the volume went first: try it once more
-            if still_playing { crate::inject::pause_playing_spotify(Duration::from_secs(2)); }
+            if still_playing { crate::inject::pause_playing_app(Duration::from_secs(2)); }
         }
     }
     unsafe { SetConsoleCtrlHandler(Some(on_console), 0); }
@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn spotify_is_left_alone_for_a_while_after_a_close_and_no_longer() {
+    fn app_is_left_alone_for_a_while_after_a_close_and_no_longer() {
         let latch = LATCH.as_millis() as u64;
         assert!(!still_closing(0, 5_000)); // never seen
         assert!(still_closing(5_000, 5_000));

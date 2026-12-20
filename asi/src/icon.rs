@@ -47,7 +47,7 @@ const LOADED_SITES: [usize; 3] = [0x13b88dc, 0x22cad08, 0x15be7a6];
 pub const OWN_KEY: u64 = 0xf878_d05e_3192_c97e;
 pub const W: usize = 256; pub const H: usize = 256; pub const PIXELS: usize = W * H * 4;
 
-/// Desired content: the base Spotify texture or a cover. The slot itself always holds ICON_TEX.
+/// Desired content: the base YouTube Music texture or a cover. The slot itself always holds ICON_TEX.
 pub static TEX: AtomicUsize = AtomicUsize::new(0);
 pub static ICON_TEX: AtomicUsize = AtomicUsize::new(0);
 // Original descriptor record of the stable view, restored when a song has no artwork.
@@ -75,8 +75,8 @@ static OURS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 /// pixels were read MAX_COVERS covers ago, a minute or more). The buffer written is never the one on the wheel.
 struct Cover { hash: u64, buf: usize, tex: usize, used: u64 }
 struct Art {
-    want: Option<Option<(u64, Vec<u8>)>>, // asked for, not shown yet: Some(None) = the Spotify icon
-    shown: Option<u64>,                    // the cover on the wheel (None: the Spotify icon)
+    want: Option<Option<(u64, Vec<u8>)>>, // asked for, not shown yet: Some(None) = the YouTube Music icon
+    shown: Option<u64>,                    // the cover on the wheel (None: the YouTube Music icon)
     covers: Vec<Cover>,
     uses: u64,
     at: Option<Instant>,
@@ -213,14 +213,14 @@ unsafe fn steer_view(view: usize, left: usize, record: usize) -> usize {
     if retarget_view(view, record) { record } else { left }
 }
 
-/// art.rs: show this cover (`hash` of its pixels; 256x256 RGBA8, PIXELS bytes) on the wheel, or the Spotify icon again
+/// art.rs: show this cover (`hash` of its pixels; 256x256 RGBA8, PIXELS bytes) on the wheel, or the YouTube Music icon again
 /// (None). keep() does it.
 pub fn show_art(cover: Option<(u64, Vec<u8>)>) {
     if cover.as_ref().is_some_and(|(_, p)| p.len() != PIXELS) { return; }
     if let Ok(mut a) = ART.lock() { a.want = Some(cover); }
 }
 
-/// What the wheel shows or is about to: the hash of a cover, or None for the Spotify icon. A cover that could not be
+/// What the wheel shows or is about to: the hash of a cover, or None for the YouTube Music icon. A cover that could not be
 /// made is not shown, so art.rs asks for it again at its next read.
 pub fn art_target() -> Option<u64> {
     let Ok(a) = ART.lock() else { return None };
@@ -533,7 +533,7 @@ mod tests {
             assert_eq!(*(view[3] as *const usize), 22);
             assert!(!retarget_view(cached_view, new));
             assert!(!retarget_view(cached_view, 0));
-            assert!(retarget_view(cached_view, old)); // no cover -> original Spotify descriptor
+            assert!(retarget_view(cached_view, old)); // no cover -> original YouTube Music descriptor
             assert_eq!(view[3], old);
         }
         assert_eq!(old_record, [11; 4]);

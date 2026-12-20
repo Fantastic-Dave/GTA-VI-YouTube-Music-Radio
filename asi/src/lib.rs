@@ -1,6 +1,11 @@
-//! vi_radio: in-process GTA VI (Xbox build 1.0.2.1 on a PC runtime) Spotify radio station: station clone + wheel row +
-//! name + music detour (setup.rs), custom wheel icon or album cover (icon.rs, art.rs), song text (songs.rs), Spotify link
-//! (link.rs), in-car dancing (dance.rs), Spotify's audio through the game (inject.rs).
+//! vi_radio: in-process GTA VI (Xbox build 1.0.2.1 on a PC runtime) YouTube Music radio station: station clone + wheel
+//! row + name + music detour (setup.rs), custom wheel icon or album cover (icon.rs, art.rs), song text (songs.rs), the
+//! YouTube Music app link (link.rs, player.rs), in-car dancing (dance.rs), the app's audio through the game (inject.rs,
+//! beat.rs), settings (config.rs), updates (update.rs).
+//!
+//! Built on c4k3ss's GTA VI Spotify Radio (github.com/c4k3ss/GTA-VI-Spotify-Radio): the game-side work is theirs.
+//! Measurements quoted in comments (levels, timings, app behaviour) were made with Spotify in that project; the
+//! Windows behaviour they describe (per-app volume, process capture, media sessions) is the same for any app.
 //! A plain DLL: vi_radio.asi for any .asi loader (larp's Larp\mods\, VISE's plugins\, ViceASI), vi_radio.dll in
 //! Larp\mods\ as before, or into a running game by tools/inject.py load. It finds the game by its code, not by what the
 //! runtime calls it, and at start-up waits (reads only) until the game has everything it patches.
@@ -29,13 +34,11 @@ pub mod silence;
 pub mod config;
 pub mod player;
 pub mod link;
-pub mod artists;
 pub mod dance;
 pub mod beat;
 pub mod inject;
-pub mod loud;
+#[cfg(test)] pub mod loud; // a loudness meter for the tests
 pub mod diag;
-pub mod files;
 pub mod art;
 pub mod update;
 pub mod close;
@@ -233,7 +236,7 @@ fn retry<T>(what: &str, tries: u32, secs: u64, mut f: impl FnMut() -> Result<T, 
 
 /// A bug of ours that panics is logged, and ends only the thread it happened on: the background threads (std threads:
 /// link, files, update, close) and the start-up thread (main_thread catches it) stop, the game goes on; the beat capture
-/// restarts a few times first (beat.rs run), and the link thread puts Spotify's volume back (inject.rs). Release builds
+/// restarts a few times first (beat.rs run), and the link thread puts YouTube Music's volume back (inject.rs). Release builds
 /// unwind for this (Cargo.toml); with panic = "abort" up to v0.3.1 any such slip ended the whole game, without a larp
 /// crash report (v0.3.1: the beat thread, after a long session). A panic inside a game hook still ends the game: it
 /// cannot unwind into the game's code.
@@ -335,9 +338,9 @@ fn start_up() -> u32 { unsafe {
     let row = retry("row", 30, 2, || setup::install_row(base, r)) == Some(true);
     // in-car dancing on our station (fake stream for the dance call sites, see dance.rs)
     if let Err(e) = dance::install(base, clone) { log(&format!("dance: {e}")); }
-    // item 3: Spotify's audio through the game's wave players (inject.rs; the link lowers Spotify's own output)
+    // item 3: YouTube Music's audio through the game's wave players (inject.rs; the link lowers YouTube Music's own output)
     if let Err(e) = inject::install(base, clone) { log(&format!("inject: {e}")); }
-    // item 5: the dance follows the Spotify song's tempo (beat.rs captures Spotify's audio, and feeds inject's ring)
+    // item 5: the dance follows the YouTube Music song's tempo (beat.rs captures YouTube Music's audio, and feeds inject's ring)
     beat::start();
     // step 3: the wheel icon (embedded PNG, optionally overridden by icon_rgba.bin next to the DLL); 1/2/8 = not there yet.
     // Our slot and texture follow in the loop at the end (icon::keep), once the game's own icons are loaded.
@@ -355,10 +358,10 @@ fn start_up() -> u32 { unsafe {
                         std::process::id(), base, r, clone, clone + setup::NAME_OFF, tbuf, abuf, sgen);
     let _ = std::fs::write(our_dir().join("vi_radio_state.json"), state);
     log(&format!("step 2 done: clone {clone:#x}, state file written"));
-    // step 5: the Spotify link (play/pause by station, song text, dance gate), in-process. Also without the song text:
+    // step 5: the YouTube Music link (play/pause by station, song text, dance gate), in-process. Also without the song text:
     // before v0.3.2-rc.4 a failed songs::install (another mod's hook in the way, issues #8/#10) left the station silent
     link::start();
-    // Spotify's volume back when the game window is closed (close.rs)
+    // YouTube Music's volume back when the game window is closed (close.rs)
     close::start();
     // self-update from GitHub releases (installed copies only, see update.rs)
     update::start();

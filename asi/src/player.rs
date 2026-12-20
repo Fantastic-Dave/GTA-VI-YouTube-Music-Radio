@@ -99,7 +99,7 @@ static LAUNCHED: AtomicBool = AtomicBool::new(false);
 /// the app; it stays signed in). Called from the link thread.
 pub fn launch_once() {
     if !cfg().launch || LAUNCHED.swap(true, Ordering::SeqCst) { return; }
-    if !crate::inject::spotify_pids().is_empty() { return; } // running, just no media session yet (nothing played)
+    if !crate::inject::player_pids().is_empty() { return; } // running, just no media session yet (nothing played)
     let Some(exe) = find_installed() else {
         log("player: no YouTube Music app found to start (install Pear Desktop, or set player_path in vi_radio.toml)");
         return;

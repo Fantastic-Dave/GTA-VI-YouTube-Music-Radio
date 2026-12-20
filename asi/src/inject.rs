@@ -1,4 +1,4 @@
-//! Item 3: Spotify through the game's own audio (car speakers, distance, ducking, the game's radio volume).
+//! Item 3: YouTube Music through the game's own audio (car speakers, distance, ducking, the game's radio volume).
 //!
 //! The PS5 VI-Patch method (ref/VI-Patch/src/radioinject/ri.c), found again on the Xbox build (2026-12-09):
 //! - the wave player's GenerateFrame is slot 0 of its vtable (image+0x65f4e20 -> image+0x34eb0). Each mixer tick it
@@ -9,7 +9,7 @@
 //!   2026-12-09: no other station shares it).
 //! - mixer tick: u32 at `[image+0xa924088] + 0x1548` (187.5/s = 48000 / 256).
 //! Our hook runs the game's GenerateFrame, and for wave players of our station overwrites what it wrote with 256 frames
-//! of Spotify from a ring (filled by the capture thread, beat.rs). All wave players of the station in one tick get the
+//! of YouTube Music from a ring (filled by the capture thread, beat.rs). All wave players of the station in one tick get the
 //! same block (built once per tick), except the outgoing one while the carrier's next song starts (MUTE_WP), which gets
 //! silence. With nothing queued they get silence, never the carrier's song. Each wave player's
 //! copy is raised by its song's headroom (+0xec, see WP_HEADROOM), which the game takes off again later.
@@ -17,14 +17,14 @@
 //! The carrier: our station needs a real music stream for the game to run wave players for it, so the music guard
 //! (silence.rs) lets the clone's stream creates through while the hook is in (it plays a song we overwrite).
 //!
-//! Spotify's own output: muting it or setting its volume to 0 in the Windows mixer also silences the process-loopback
+//! YouTube Music's own output: muting it or setting its volume to 0 in the Windows mixer also silences the process-loopback
 //! capture (the tap is after the per-app volume; measured 2026-12-09, tools/mute_probe). At 0.0001 (-80 dB) the capture
 //! still carries the full signal in float (x 10000 gives the original level, no zeros), so while our station plays we
-//! set Spotify's session volume to V_LOW and capture x 1/V_LOW. The original volume is saved to a file next to the DLL
+//! set YouTube Music's session volume to V_LOW and capture x 1/V_LOW. The original volume is saved to a file next to the DLL
 //! until restored (see saved_line for its format). It is put back when the station stops playing, when the game window
 //! is closed (close.rs: in this process, on its own thread, before the runtime ends the process), and at the next game
 //! start if the file is still there. There is no helper process: a game that ends any other way (a crash, a kill, the
-//! title ending itself) leaves the file, and Spotify lowered, to the next start or to whoever reads the file.
+//! title ending itself) leaves the file, and YouTube Music lowered, to the next start or to whoever reads the file.
 use crate::game::*;
 use crate::log;
 use std::cell::UnsafeCell;
@@ -51,7 +51,7 @@ pub(crate) const FRAMES: usize = 256;
 /// wave at -headroom, after the wave player (measured 2026-12-10: radio songs reach the speakers at -8.22 dB - headroom
 /// at 1 kHz, 9 identified songs within +-0.1 dB; the wave player's own output is the file's decode at 0.0 dB). Its music
 /// is mastered so that file loudness - headroom = -14 LUFS (median of 1052 songs, 637 within +-0.25 dB). Our audio
-/// inherits the carrier song's headroom, so each block we write is raised by it: Spotify, normalized to -14 LUFS, then
+/// inherits the carrier song's headroom, so each block we write is raised by it: YouTube Music, normalized to -14 LUFS, then
 /// plays as loud as the game's own songs, whatever song carries it.
 pub(crate) const WP_HEADROOM: usize = 0xec;
 const HEADROOM_MAX: f32 = 24.0;          // dB; anything else read there = not a headroom, leave the block as it is
@@ -60,10 +60,10 @@ const SR: f64 = 48000.0;
 const NFR: usize = 1 << 15;              // ring frames (0.68 s, 256 KB), stereo f32: over twice HIGH
 const PREROLL: u32 = 2880;               // start (again) once 60 ms are queued
 const HIGH: u32 = 14400;                 // more than 300 ms queued: drop back to PREROLL (only after a stall)
-pub const V_LOW: f32 = 0.0001;           // Spotify's session volume while it plays through the game (-80 dB)
-const HOLD: Duration = Duration::from_millis(700); // after lowering a playing Spotify: Windows ramps it, don't feed meanwhile
+pub const V_LOW: f32 = 0.0001;           // YouTube Music's session volume while it plays through the game (-80 dB)
+const HOLD: Duration = Duration::from_millis(700); // after lowering a playing YouTube Music: Windows ramps it, don't feed meanwhile
 const HOLD_PAUSED: Duration = Duration::from_millis(150); // lowered while paused: nothing to ramp
-/// A compensated packet louder than this (+18 dB over full scale) = Spotify's volume is not where we think: Windows still
+/// A compensated packet louder than this (+18 dB over full scale) = YouTube Music's volume is not where we think: Windows still
 /// ramping it, or someone raised it in the volume mixer (its lowest step, 1%, is already +40 dB). Not lower: a song can
 /// peak well over full scale (normalization off, the equalizer up), and since the 7.1 capture (#11/#19) such peaks come
 /// at their real level; at the old 2.0 they tripped the hold again and again, the music cutting out (#32).
@@ -78,9 +78,9 @@ static SLOT: AtomicUsize = AtomicUsize::new(0);
 /// gives the station one the first time it plays (0xffff until then, the value unused wave players carry too, so a
 /// copy taken at start-up matched thousands of other wave players and never ours; 2026-12-10).
 static CLONE: AtomicUsize = AtomicUsize::new(0);
-/// The capture thread writes into the ring (our station is on, Spotify is lowered).
+/// The capture thread writes into the ring (our station is on, YouTube Music is lowered).
 static FEED: AtomicBool = AtomicBool::new(false);
-/// Capture gain: 1/V_LOW while Spotify is lowered, else 1 (f32 bits). Every sample is multiplied by it, times
+/// Capture gain: 1/V_LOW while YouTube Music is lowered, else 1 (f32 bits). Every sample is multiplied by it, times
 /// beat::session_gain (capture_gain).
 static COMP: AtomicU32 = AtomicU32::new(0x3f80_0000);
 /// No feeding before this QPC time (f64 bits): the volume ramp after lowering.
@@ -102,12 +102,10 @@ const FADE_ONSET: f32 = 0.05;
 const FADE_RESUME_MS: u32 = 60;
 /// Output gain (f32 bits), vi_inject_gain.
 static GAIN: AtomicU32 = AtomicU32::new(0x3f80_0000);
-/// A local file's loudness gain as applied now (dB, f32 bits), ramping to loud::target_db().
-static NORM_DB: AtomicU32 = AtomicU32::new(0);
 /// Headroom of the carrier song last written over (f32 bits, NaN = none yet), for the log.
 static CARRIER_DB: AtomicU32 = AtomicU32::new(0x7fc0_0000);
 static INFLIGHT: AtomicU32 = AtomicU32::new(0);
-/// Issue #11's diagnostics (diag.rs): 1 = Spotify was just lowered, 2 = its volume was just put back. Link thread only.
+/// Issue #11's diagnostics (diag.rs): 1 = YouTube Music was just lowered, 2 = its volume was just put back. Link thread only.
 static VOL_EVENT: AtomicU8 = AtomicU8::new(0);
 /// +1 at each of those changes, for beat.rs's level either side of it (a re-lowering keeps the same capture gain).
 static VOL_GEN: AtomicU32 = AtomicU32::new(0);
@@ -275,14 +273,14 @@ pub fn take_overlap() -> Option<String> {
 
 pub fn installed() -> bool { INSTALLED.load(Ordering::SeqCst) }
 pub fn feeding() -> bool { FEED.load(Ordering::Relaxed) }
-/// Spotify was just lowered (Some(true)) or put back (Some(false)) since the last call; for diag.rs.
+/// YouTube Music was just lowered (Some(true)) or put back (Some(false)) since the last call; for diag.rs.
 pub fn take_volume_event() -> Option<bool> {
     match VOL_EVENT.swap(0, Ordering::Relaxed) { 1 => Some(true), 2 => Some(false), _ => None }
 }
-/// Counts Spotify's volume changes (lowered, put back); for beat.rs.
+/// Counts YouTube Music's volume changes (lowered, put back); for beat.rs.
 pub fn volume_gen() -> u32 { VOL_GEN.load(Ordering::Relaxed) }
 
-/// Multiply captured samples by this: 1/V_LOW while Spotify is lowered, times what the capture's own audio session
+/// Multiply captured samples by this: 1/V_LOW while YouTube Music is lowered, times what the capture's own audio session
 /// volume takes off (the game's volume in Windows' mixer, beat::session_gain).
 pub fn capture_gain() -> f32 { f(&COMP) * crate::beat::session_gain() }
 
@@ -308,13 +306,12 @@ pub fn push(data: Option<&[f32]>, frames: usize, now: f64) {
     let comp = capture_gain();
     if let Some(d) = data {
         if too_loud(d, comp) {
-            // the volume is ramping (or someone raised Spotify): this would be painfully loud; hold a bit
+            // the volume is ramping (or someone raised YouTube Music): this would be painfully loud; hold a bit
             GATED.fetch_add(1, Ordering::Relaxed);
             HOLD_UNTIL.store((now + 0.3).to_bits(), Ordering::Relaxed);
             return;
         }
     }
-    crate::loud::measure(data, frames, comp);
     let mut w = W.load(Ordering::Relaxed);
     for i in 0..frames {
         let at = (w as usize & (NFR - 1)) * 2;
@@ -349,21 +346,15 @@ unsafe fn build(blk: &mut [f32; FRAMES * 3], tick: u32) {
             if avail >= FRAMES as u32 { ok = true; } else { PRIMED.store(false, Ordering::Relaxed); UNDERRUNS.fetch_add(1, Ordering::Relaxed); }
         }
     }
-    let want = crate::loud::target_db();
     // back after an underrun with the fade done: a short ramp, not a click (an unfinished fade just goes on)
     if ok && !was_primed && f(&FADE) >= 1.0 { fade_restart(FADE_RESUME_MS); }
     if ok {
-        // a local file's loudness gain (loud.rs): ramped, across the block sample by sample
-        let cur = f(&NORM_DB);
-        let step = crate::loud::RAMP_DB_PER_S * FRAMES as f32 / SR as f32;
-        let next = if want > cur { (cur + step).min(want) } else { (cur - step).max(want) };
-        NORM_DB.store(next.to_bits(), Ordering::Relaxed);
-        // the fade-in, across the block too
+        // the output gain with the fade-in, ramped across the block sample by sample
         let (p0, p1) = (f(&FADE), (f(&FADE) + f(&FADE_STEP)).min(1.0));
         FADE.store(p1.to_bits(), Ordering::Relaxed);
         let g = f(&GAIN);
-        let g0 = g * 10f32.powf(cur / 20.0) * fade_gain(p0);
-        let dg = (g * 10f32.powf(next / 20.0) * fade_gain(p1) - g0) / FRAMES as f32;
+        let g0 = g * fade_gain(p0);
+        let dg = (g * fade_gain(p1) - g0) / FRAMES as f32;
         for k in 0..FRAMES {
             let gk = g0 + dg * k as f32;
             let at = ((r as usize + k) & (NFR - 1)) * 2;
@@ -374,7 +365,6 @@ unsafe fn build(blk: &mut [f32; FRAMES * 3], tick: u32) {
         BLOCKS.fetch_add(1, Ordering::Relaxed);
     } else {
         blk.fill(0.0);
-        NORM_DB.store(want.to_bits(), Ordering::Relaxed); // nothing playing: no ramp to hear
     }
     R.store(r, Ordering::Relaxed);
     let q = w.wrapping_sub(r).min(NFR as u32);
@@ -555,18 +545,18 @@ pub unsafe extern "system" fn vi_inject_gain(p: *const u64) -> u32 {
 }
 
 pub fn stats() -> String {
-    format!("calls {} hits {} blocks {} underruns {} skips {} lost {} gated {} queued {:.0} ms local-file gain {:+.1} dB overlap {} ticks ({} out of order) muted {}",
+    format!("calls {} hits {} blocks {} underruns {} skips {} lost {} gated {} queued {:.0} ms fade {:.0}% overlap {} ticks ({} out of order) muted {}",
         CALLS.load(Ordering::Relaxed), HITS.load(Ordering::Relaxed), BLOCKS.load(Ordering::Relaxed), UNDERRUNS.load(Ordering::Relaxed),
         SKIPS.load(Ordering::Relaxed), SPINS_LOST.load(Ordering::Relaxed), GATED.load(Ordering::Relaxed),
-        QUEUED.load(Ordering::Relaxed) as f64 * 1000.0 / SR, f(&NORM_DB), OVERLAP_TICKS.load(Ordering::Relaxed),
+        QUEUED.load(Ordering::Relaxed) as f64 * 1000.0 / SR, f(&FADE) * 100.0, OVERLAP_TICKS.load(Ordering::Relaxed),
         OUT_OF_ORDER.load(Ordering::Relaxed), MUTED.load(Ordering::Relaxed))
 }
 
-// ---- Spotify's own output (runs on the link thread; COM initialized there) ----
+// ---- YouTube Music's own output (runs on the link thread; COM initialized there) ----
 
 fn vol_file() -> std::path::PathBuf { crate::our_dir().join("vi_radio_player_volume.txt") }
 
-pub(crate) fn spotify_pids() -> Vec<u32> {
+pub(crate) fn player_pids() -> Vec<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
     let mut out = Vec::new();
@@ -586,9 +576,9 @@ pub(crate) fn spotify_pids() -> Vec<u32> {
     out
 }
 
-/// Every audio session of a Spotify process on every active output device.
-pub(crate) unsafe fn spotify_sessions() -> Vec<ISimpleAudioVolume> {
-    let pids = spotify_pids();
+/// Every audio session of a YouTube Music process on every active output device.
+pub(crate) unsafe fn player_sessions() -> Vec<ISimpleAudioVolume> {
+    let pids = player_pids();
     let mut out = Vec::new();
     if pids.is_empty() { return out; }
     let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return out };
@@ -607,23 +597,23 @@ pub(crate) unsafe fn spotify_sessions() -> Vec<ISimpleAudioVolume> {
     out
 }
 
-/// Spotify's volume while it plays through the game. Owned by the link thread.
-pub struct SpotifyVolume {
-    /// the volume (and Spotify's own mute) to put back, saved when we first lowered it; None = we have not lowered it
+/// YouTube Music's volume while it plays through the game. Owned by the link thread.
+pub struct PlayerVolume {
+    /// the volume (and YouTube Music's own mute) to put back, saved when we first lowered it; None = we have not lowered it
     saved: Option<(f32, bool)>,
     restore_due: Option<Instant>,
     last_check: Option<Instant>,
-    /// Spotify goes on playing on the PC when the game exits (link.rs: it was playing before the station took it and
+    /// YouTube Music goes on playing on the PC when the game exits (link.rs: it was playing before the station took it and
     /// pause_on_start = false), else it is paused when the game window closes (close.rs); `written`: what the volume
     /// file says now.
     hand_back: bool,
     written: bool,
 }
 
-impl SpotifyVolume {
+impl PlayerVolume {
     /// Start of the link thread: a volume left low by a crash is put back.
     pub fn new() -> Self {
-        let mut s = SpotifyVolume { saved: None, restore_due: None, last_check: None, hand_back: false, written: false };
+        let mut s = PlayerVolume { saved: None, restore_due: None, last_check: None, hand_back: false, written: false };
         let lock = FileLock::take();
         // no lock: another game process is at the file right now; it stays its job
         if let (Some(_), Ok(t)) = (&lock, std::fs::read_to_string(vol_file())) {
@@ -639,9 +629,9 @@ impl SpotifyVolume {
     }
 
     /// Called every link tick: `on` = our station plays and the hook is in; `grace` = the player just left it and
-    /// Spotify keeps playing (link.rs GRACE): stay lowered and keep the ring filled, so coming back is instant;
-    /// `playing` = Spotify was playing at the last look (decides how long the volume ramp is waited out);
-    /// `hand_back` = if the game exits now, Spotify goes on playing on the PC (else it is paused first, close.rs).
+    /// YouTube Music keeps playing (link.rs GRACE): stay lowered and keep the ring filled, so coming back is instant;
+    /// `playing` = YouTube Music was playing at the last look (decides how long the volume ramp is waited out);
+    /// `hand_back` = if the game exits now, YouTube Music goes on playing on the PC (else it is paused first, close.rs).
     pub fn tick(&mut self, on: bool, grace: bool, playing: bool, hand_back: bool) {
         self.hand_back = hand_back;
         let closing = crate::close::closing();
@@ -655,14 +645,14 @@ impl SpotifyVolume {
         }
         if on {
             self.restore_due = None;
-            // (re)lower every 2 s at most: Spotify makes its session when it starts playing, and a user may raise it
+            // (re)lower every 2 s at most: YouTube Music makes its session when it starts playing, and a user may raise it
             if self.last_check.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) && FEED.load(Ordering::Relaxed) { return; }
             self.last_check = Some(Instant::now());
             unsafe { self.lower(playing); }
         } else if grace && self.saved.is_some() {
             self.restore_due = None; // no wave player of ours runs, the ring just keeps the latest audio
             // still lowered every 2 s at most, as while ours plays: with continuous_playback this lasts as long as the
-            // player is away, and a new Spotify session (another device) or a raised mixer slider would be heard
+            // player is away, and a new YouTube Music session (another device) or a raised mixer slider would be heard
             if self.last_check.map_or(true, |t| t.elapsed() >= Duration::from_secs(2)) {
                 self.last_check = Some(Instant::now());
                 unsafe { self.lower(playing); }
@@ -697,7 +687,7 @@ impl SpotifyVolume {
         impl Drop for Lowering { fn drop(&mut self) { LOWERING.store(false, Ordering::SeqCst); } }
         let _lowering = Lowering;
         if crate::close::closing() { return; }
-        let sess = spotify_sessions();
+        let sess = player_sessions();
         if sess.is_empty() { return; }
         let mut changed = false;
         for v in &sess {
@@ -746,9 +736,9 @@ impl SpotifyVolume {
         FEED.store(false, Ordering::SeqCst);
         COMP.store(1f32.to_bits(), Ordering::SeqCst);
         let (v, muted) = self.saved.unwrap_or((1.0, false));
-        let sess = unsafe { spotify_sessions() };
+        let sess = unsafe { player_sessions() };
         let lock = FileLock::take();
-        // Spotify closed (or no session yet): Windows keeps the low volume for it. Or a call failed, or no lock. Either
+        // YouTube Music closed (or no session yet): Windows keeps the low volume for it. Or a call failed, or no lock. Either
         // way: keep the file and try again in 5 s
         if lock.is_none() || sess.is_empty() || !unsafe { put_back(&sess, v, muted) } {
             self.restore_due = Some(Instant::now() + Duration::from_secs(5));
@@ -770,11 +760,11 @@ impl SpotifyVolume {
     }
 }
 
-impl Drop for SpotifyVolume {
+impl Drop for PlayerVolume {
     /// A panic in the link thread (lib.rs log_panics) unwinds past link.rs's shutdown(): put the volume back here, or
-    /// Spotify stays at -80 dB until the game window closes (close.rs) or the next game start. COM is still up on the
+    /// YouTube Music stays at -80 dB until the game window closes (close.rs) or the next game start. COM is still up on the
     /// thread then.
-    /// A failed put-back (Spotify between sessions, an audio device change, the file lock busy) is normally tried
+    /// A failed put-back (YouTube Music between sessions, an audio device change, the file lock busy) is normally tried
     /// again by the next link tick; none comes now, so it is tried here a few more times first.
     fn drop(&mut self) {
         if !std::thread::panicking() { return; }
@@ -817,21 +807,21 @@ impl Drop for FileLock {
 
 /// The volume file, vi_radio_player_volume.txt next to the DLL: one line, no line end,
 /// "<volume>[ muted] pid=<game pid>[ handback]", fields separated by one space.
-/// - It is there only while Spotify is lowered by us: written (the whole file, over any old one) just before Spotify's
+/// - It is there only while YouTube Music is lowered by us: written (the whole file, over any old one) just before YouTube Music's
 ///   audio sessions are first set to V_LOW, deleted right after they are put back. A file with no game running means
 ///   the game ended without putting the volume back.
-/// - `<volume>`: what Spotify's session volume was (ISimpleAudioVolume master volume, 0 to 1), as Rust prints an f32:
+/// - `<volume>`: what YouTube Music's session volume was (ISimpleAudioVolume master volume, 0 to 1), as Rust prints an f32:
 ///   the shortest decimal that reads back the same ("1", "0.42", "0.00016"), no exponent in this range. A reader takes
 ///   anything that is not a number from 0 to 1 as 1 (parse_saved).
-/// - `muted`: Spotify was muted in the volume mixer before we unmuted it (the mute silences the capture): mute it again.
+/// - `muted`: YouTube Music was muted in the volume mixer before we unmuted it (the mute silences the capture): mute it again.
 /// - `pid`: the game process that owns the file (decimal). A game leaves a file alone that another pid owns while it
 ///   closes; at its start it takes any file over (rewrites it with its own pid) and puts the volume back.
-/// - `handback`: Spotify was playing before the station took it and pause_on_start = false: leave it playing. Without
-///   it, Spotify is still playing for the station: pause it, or it is heard on the PC at its full volume.
-/// To put the volume back (put_back): on every audio session of a Spotify.exe process, on every active output device,
+/// - `handback`: YouTube Music was playing before the station took it and pause_on_start = false: leave it playing. Without
+///   it, YouTube Music is still playing for the station: pause it, or it is heard on the PC at its full volume.
+/// To put the volume back (put_back): on every audio session of a YouTube Music.exe process, on every active output device,
 /// set the mute if `muted`, and set the master volume to `<volume>` only where it is still at most V_LOW * 1.5 (a
-/// session the user raised meanwhile is left alone); then delete the file. With no such session (Spotify closed)
-/// nothing can be set: Windows keeps the low volume for Spotify's next session, so the file stays until then.
+/// session the user raised meanwhile is left alone); then delete the file. With no such session (YouTube Music closed)
+/// nothing can be set: Windows keeps the low volume for YouTube Music's next session, so the file stays until then.
 /// Files without a pid (older builds) are read too.
 fn saved_line(v: f32, muted: bool, hand_back: bool) -> String {
     format!("{v}{} pid={}{}", if muted { " muted" } else { "" }, std::process::id(), if hand_back { " handback" } else { "" })
@@ -891,14 +881,14 @@ mod tests {
     fn peak_gate_lets_loud_songs_through_and_holds_a_wrong_volume() {
         use super::{too_loud, V_LOW};
         let comp = 1.0 / V_LOW;
-        // what the capture sees of a song peaking at `peak` (full scale = 1) while Spotify's session is at `vol`
+        // what the capture sees of a song peaking at `peak` (full scale = 1) while YouTube Music's session is at `vol`
         let packet = |peak: f32, vol: f32| vec![0.1 * vol, -peak * vol, 0.3 * vol, 0.2 * vol];
         assert!(!too_loud(&packet(1.0, V_LOW), comp), "a song at full scale");
         assert!(!too_loud(&packet(3.0, V_LOW), comp), "normalization off, equalizer up (#32): +9.5 dB peaks");
         assert!(!too_loud(&packet(7.9, V_LOW), comp), "up to +18 dB");
-        assert!(too_loud(&packet(0.5, 0.01), comp), "Spotify raised to 1% in the mixer: +40 dB, even a quiet song");
+        assert!(too_loud(&packet(0.5, 0.01), comp), "YouTube Music raised to 1% in the mixer: +40 dB, even a quiet song");
         assert!(too_loud(&packet(1.0, 0.002), comp), "Windows still ramping down from full volume");
-        assert!(too_loud(&packet(0.3, 1.0), comp), "Spotify back at full volume under the x10000 gain");
+        assert!(too_loud(&packet(0.3, 1.0), comp), "YouTube Music back at full volume under the x10000 gain");
         assert!(!too_loud(&[0.0; 8], comp), "silence");
     }
 
@@ -964,7 +954,7 @@ mod tests {
     }
 }
 
-/// Put Spotify's sessions back: volume `v` on those still at our low level, and the mute it had. False if a call
+/// Put YouTube Music's sessions back: volume `v` on those still at our low level, and the mute it had. False if a call
 /// failed (then the caller keeps the volume file and tries again).
 unsafe fn put_back(sess: &[ISimpleAudioVolume], v: f32, muted: bool) -> bool {
     let mut ok = true;
@@ -978,10 +968,10 @@ unsafe fn put_back(sess: &[ISimpleAudioVolume], v: f32, muted: bool) -> bool {
     ok
 }
 
-// ---- the game is closing (close.rs): Spotify's volume back before the process ends ----
+// ---- the game is closing (close.rs): YouTube Music's volume back before the process ends ----
 //
 // A game exit runs none of our code: the runtime ends the process (TerminateProcess; an ExitProcess would end our
-// threads first), and Windows keeps the per-app volume, so Spotify would stay at -80 dB until the next game start.
+// threads first), and Windows keeps the per-app volume, so YouTube Music would stay at -80 dB until the next game start.
 // close.rs notices the game window being closed, before the runtime does, and calls restore_on_close on its own thread.
 // What that cannot cover is left to the volume file (saved_line).
 
@@ -991,24 +981,24 @@ static WRITE_WARNED: AtomicBool = AtomicBool::new(false);
 static VOL_OPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn vol_ops() -> std::sync::MutexGuard<'static, ()> { VOL_OPS.lock().unwrap_or_else(|p| p.into_inner()) }
 
-/// Spotify is lowered by us as far as the volume file says (close.rs's hold: is there anything to wait for).
+/// YouTube Music is lowered by us as far as the volume file says (close.rs's hold: is there anything to wait for).
 pub(crate) fn lowered() -> bool { vol_file().exists() }
-/// SpotifyVolume::lower is running (it may be about to write the volume file and lower Spotify).
+/// PlayerVolume::lower is running (it may be about to write the volume file and lower YouTube Music).
 static LOWERING: AtomicBool = AtomicBool::new(false);
 pub(crate) fn lowering() -> bool { LOWERING.load(Ordering::SeqCst) }
 
-/// How long a closing game waits for Spotify's pause before it puts the volume back anyway (it takes a few milliseconds):
-/// a Spotify left at -80 dB is worse than one heard for a moment. First: the close is held back meanwhile (close.rs).
+/// How long a closing game waits for YouTube Music's pause before it puts the volume back anyway (it takes a few milliseconds):
+/// a YouTube Music left at -80 dB is worse than one heard for a moment. First: the close is held back meanwhile (close.rs).
 /// Second: it is not (the window went without a message), and the process may have under 0.1 s left.
 const PAUSE_HELD: Duration = Duration::from_millis(500);
 const PAUSE_UNHELD: Duration = Duration::from_millis(40);
-/// Spotify is still heard for about 0.35 s after it was paused (measured on its audio session, 2026-12-19).
+/// YouTube Music is still heard for about 0.35 s after it was paused (measured on its audio session, 2026-12-19).
 const PAUSE_TAIL: Duration = Duration::from_millis(450);
 
-/// close.rs's thread (COM is up on it), the game window is being closed: if the volume file is there and ours, Spotify
-/// is lowered: put it back now. Spotify still playing for the station (no "handback" in the file) is paused first and,
+/// close.rs's thread (COM is up on it), the game window is being closed: if the volume file is there and ours, YouTube Music
+/// is lowered: put it back now. YouTube Music still playing for the station (no "handback" in the file) is paused first and,
 /// with the close held back (`held`), its last sound waited for, or it would be heard on the PC at its full volume.
-/// True = that pause did not get through in time. The link thread finds the volume back (SpotifyVolume::tick) and forgets
+/// True = that pause did not get through in time. The link thread finds the volume back (PlayerVolume::tick) and forgets
 /// the saved one; while close::closing() it lowers nothing.
 pub(crate) fn restore_on_close(held: bool) -> bool {
     let _ops = vol_ops();
@@ -1017,13 +1007,13 @@ pub(crate) fn restore_on_close(held: bool) -> bool {
     if saved_owner(&t).is_some_and(|o| o != std::process::id()) { return false; } // another game's, see saved_line
     let t0 = Instant::now();
     let hand_back = saved_hand_back(&t);
-    let pause = if hand_back { Some(false) } else { pause_playing_spotify(if held { PAUSE_HELD } else { PAUSE_UNHELD }) };
+    let pause = if hand_back { Some(false) } else { pause_playing_app(if held { PAUSE_HELD } else { PAUSE_UNHELD }) };
     // also when it was not playing: the link thread, which sees closing() too, may have paused it just before
     if held && !hand_back && pause.is_some() { std::thread::sleep(PAUSE_TAIL); }
     FEED.store(false, Ordering::SeqCst);
     COMP.store(1f32.to_bits(), Ordering::SeqCst);
     let (v, muted) = parse_saved(&t);
-    let sess = unsafe { spotify_sessions() };
+    let sess = unsafe { player_sessions() };
     let ok = !sess.is_empty() && unsafe { put_back(&sess, v, muted) };
     if ok { let _ = std::fs::remove_file(vol_file()); }
     drop(lock);
@@ -1039,10 +1029,10 @@ pub(crate) fn restore_on_close(held: bool) -> bool {
     pause.is_none()
 }
 
-/// The game is closing (close.rs's thread): pause Spotify if it is playing (the media session, as link.rs does), waiting
+/// The game is closing (close.rs's thread): pause YouTube Music if it is playing (the media session, as link.rs does), waiting
 /// `limit` at most in all. Some(true) = paused, Some(false) = it was not playing (or refused), None = no answer in time,
 /// or a call failed.
-pub(crate) fn pause_playing_spotify(limit: Duration) -> Option<bool> {
+pub(crate) fn pause_playing_app(limit: Duration) -> Option<bool> {
     use windows::Media::Control::{GlobalSystemMediaTransportControlsSessionManager as Manager,
                                   GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
     let t0 = Instant::now();

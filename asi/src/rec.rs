@@ -1,6 +1,6 @@
 //! Measurement recorder (2026-12-10, matching our station's loudness to the game's own stations). After
 //! vi_record(seconds), every audio tick's output block of the station the player's car radio is tuned to is written to
-//! out/rec_<unix time>.bin exactly as the game's mixer receives it: for our station the Spotify audio inject.rs puts
+//! out/rec_<unix time>.bin exactly as the game's mixer receives it: for our station the YouTube Music audio inject.rs puts
 //! in, for a real station its decoded song. tools/gain_probe records the game's own output at the same time and
 //! tools/gain_fit.py lines the two up: the gain between them per song, and each song's loudness as decoded.
 //!

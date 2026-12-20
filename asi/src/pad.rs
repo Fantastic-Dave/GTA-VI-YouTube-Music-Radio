@@ -1,4 +1,4 @@
-//! Controller skip: hold d-pad left (the radio wheel) and press B for Spotify's next song, X to go back (Circle and
+//! Controller skip: hold d-pad left (the radio wheel) and press B for YouTube Music's next song, X to go back (Circle and
 //! Square on a DualSense or DualShock 4). Read straight from the controller, only while the game window is in front:
 //! through XInput (as larp reads it), or, for those two, which are not XInput devices and which vodka reads over HID, from their HID
 //! reports (hidpad.rs). link.rs acts on a press only while the game plays our station. `controller_skip = false` in

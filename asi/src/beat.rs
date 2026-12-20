@@ -1,5 +1,5 @@
-//! Item 5: the in-car dance follows the Spotify song's real tempo.
-//! One thread of ours captures Spotify's own audio (WASAPI process loopback on the Spotify process tree, so engine and
+//! Item 5: the in-car dance follows the YouTube Music song's real tempo.
+//! One thread of ours captures YouTube Music's own audio (WASAPI process loopback on the YouTube Music process tree, so engine and
 //! effects never count; Windows 10 build 20348+ / Windows 11), and turns it into:
 //! - an onset envelope: spectral flux of log magnitudes, 1024-point FFT every 240 samples at 48 kHz (200 frames/s);
 //! - the tempo, every 0.25 s from the last 8 s: autocorrelation at the half-beat, beat, two-beat and bar lags, weighted
@@ -57,7 +57,7 @@ pub static UPDATED: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 static THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 /// The capture stopped for good after bugs of ours (run): nothing feeds the game any more, so link.rs must not lower
-/// Spotify (it would be heard nowhere); it is heard from the desktop instead.
+/// YouTube Music (it would be heard nowhere); it is heard from the desktop instead.
 static DEAD: AtomicBool = AtomicBool::new(false);
 static CAPTURE_READY: AtomicBool = AtomicBool::new(false);
 // An activation may finish after our 30s wait expires. Its callback owns the event and keeps unload blocked.
@@ -158,7 +158,7 @@ fn run() {
     let mut announced = 0u32;
     let mut restarts = 0u32;
     while !STOP.load(Ordering::SeqCst) {
-        let Some(pid) = spotify_root() else {
+        let Some(pid) = player_root() else {
             if announced != 1 { log("beat: YouTube Music is not running; waiting"); announced = 1; }
             if !nap(2000) { break; }
             continue;
@@ -188,8 +188,8 @@ fn run() {
     unsafe { CoUninitialize(); }
 }
 
-/// The Spotify.exe whose parent is not a Spotify.exe (its tree holds the audio).
-fn spotify_root() -> Option<u32> {
+/// The YouTube Music.exe whose parent is not a YouTube Music.exe (its tree holds the audio).
+fn player_root() -> Option<u32> {
     let mut procs: Vec<(u32, u32)> = Vec::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -249,7 +249,7 @@ impl IAgileObject_Impl for Done_Impl {}
 #[repr(C)]
 struct BlobVariant { vt: u16, r1: u16, r2: u16, r3: u16, cb: u32, _pad: u32, p: *const u8 }
 
-/// Capture until Spotify exits, an error happens or stop() is called.
+/// Capture until YouTube Music exits, an error happens or stop() is called.
 unsafe fn capture(pid: u32, dsp: &mut Dsp) -> Result<(), String> {
     let proc_h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
     if proc_h.is_null() { return Err(format!("OpenProcess({pid}) failed")); }
@@ -293,7 +293,7 @@ unsafe fn loopback_client(pid: u32) -> Result<IAudioClient, String> {
     Ok(client)
 }
 
-/// 32-bit float at SR in `channels` channels laid out as `mask`. Float: while Spotify is lowered to -80 dB for item 3
+/// 32-bit float at SR in `channels` channels laid out as `mask`. Float: while YouTube Music is lowered to -80 dB for item 3
 /// (inject.rs) the signal is 10000x smaller, which 16 bits would not hold; float keeps it exact.
 fn float_format(channels: u16, mask: u32) -> WAVEFORMATEXTENSIBLE {
     WAVEFORMATEXTENSIBLE {
@@ -568,7 +568,7 @@ unsafe fn capture_with(pid: u32, proc_h: usize, ev: usize, dsp: &mut Dsp) -> Res
             let t_packet = Instant::now();
             timing.packet(t_packet, crate::inject::feeding());
             mono.clear();
-            let comp = crate::inject::capture_gain(); // 1, or 1/V_LOW while Spotify is lowered; x 1/session volume
+            let comp = crate::inject::capture_gain(); // 1, or 1/V_LOW while YouTube Music is lowered; x 1/session volume
             let now = now_s();
             let around_line; // these logged after the buffer is released (the log writes a file)
             let (mut level_line, mut center) = (None, false);
@@ -602,8 +602,8 @@ unsafe fn capture_with(pid: u32, proc_h: usize, ev: usize, dsp: &mut Dsp) -> Res
     res
 }
 
-/// Issue #11 (Spotify quiet on some PCs): the capture's raw level (before the capture gain) for BEFORE seconds before and
-/// AFTER seconds after each change of Spotify's volume by inject.rs (lowered to V_LOW, lowered again after something
+/// Issue #11 (YouTube Music quiet on some PCs): the capture's raw level (before the capture gain) for BEFORE seconds before and
+/// AFTER seconds after each change of YouTube Music's volume by inject.rs (lowered to V_LOW, lowered again after something
 /// raised it, put back: inject::volume_gen) or of the capture gain. An exact change moves the raw level by the volume
 /// step (-80 dB when lowering from 1.00) and leaves the level as heard (raw x gain) where it was. The second the change
 /// falls in is dropped; the first one after it holds Windows' volume ramp (and audio still on its way at the old
@@ -620,7 +620,7 @@ struct Around {
 
 const AROUND_BEFORE: usize = 4;
 const AROUND_AFTER: usize = 5;
-const SILENT_DB: f32 = -150.0; // a second at or below this is silence (Spotify paused), not part of the change
+const SILENT_DB: f32 = -150.0; // a second at or below this is silence (YouTube Music paused), not part of the change
 
 impl Around {
     fn new(gain: f32, gen: u32) -> Self {
@@ -673,7 +673,7 @@ impl Around {
             (Some(b), Some(a)) => format!("raw change {:+.1} dB against a gain step of {step:+.1} dB: as heard {:+.1} dB", a - b, a - b + step),
             _ => "change not measured (one side silent or too short)".to_string(),
         };
-        // the level reaching the game (raw x gain): still says something when one side is silence (Spotify is paused
+        // the level reaching the game (raw x gain): still says something when one side is silence (YouTube Music is paused
         // at game start and when the player leaves the station, so a tune-in usually has silence before it)
         let heard = |v: &[f32], gain: f32| if v.is_empty() { "not measured".to_string() } else {
             mean(v).map_or("silent".to_string(), |m| format!("{:.1} dBFS", m + 20.0 * (gain as f64).log10()))
@@ -700,14 +700,14 @@ fn front_pair(input: &[f32], ch: usize, out: &mut Vec<f32>) -> bool {
 }
 
 /// Issues #11/#19: each channel's level as heard (raw x capture gain) over the first LEVELS_S seconds of sound of a
-/// capture, logged once: shows where Spotify's audio lands on the reporters' devices.
+/// capture, logged once: shows where YouTube Music's audio lands on the reporters' devices.
 struct ChannelLevels { ch: usize, sum: [f64; CH], frames: usize, done: bool }
 
 impl ChannelLevels {
     fn new(ch: usize) -> Self { Self { ch: ch.min(CH), sum: [0.0; CH], frames: 0, done: false } }
 
     /// One packet (`ch`-channel frames) and the capture gain it was read with; a line to log once LEVELS_S seconds of
-    /// packets with sound are in. Packets of only zeros don't count: Spotify paused still sends them, unflagged.
+    /// packets with sound are in. Packets of only zeros don't count: YouTube Music paused still sends them, unflagged.
     fn push(&mut self, input: &[f32], gain: f32) -> Option<String> {
         if self.done || self.ch == 0 { return None; }
         if !input.iter().any(|x| x.is_finite() && *x != 0.0) { return None; }
@@ -847,7 +847,7 @@ mod recovery_tests {
     #[test]
     fn channel_levels_logged_once_after_ten_seconds() {
         let mut lv = ChannelLevels::new(CH);
-        // packets of only zeros (Spotify paused) don't count toward the ten seconds
+        // packets of only zeros (YouTube Music paused) don't count toward the ten seconds
         assert!((0..2000).all(|_| lv.push(&[0.0; 480 * CH], 10.0).is_none()));
         // 0.1 in FL, 0.05 in FR (raw, x10 gain: -0 dB and -6 dB as heard), rest silent; 10 ms packets
         let pkt: Vec<f32> = (0..480).flat_map(|_| [0.1f32, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]).collect();
@@ -1103,8 +1103,8 @@ impl Dsp {
     }
 }
 
-/// Issues #11 / #19 (the station quiet on some PCs, all of them on 8-channel devices): captures Spotify for 4 s as
-/// stereo (what the mod asks for) and as 7.1 at the same time, and prints each channel's level. Run with Spotify
+/// Issues #11 / #19 (the station quiet on some PCs, all of them on 8-channel devices): captures YouTube Music for 4 s as
+/// stereo (what the mod asks for) and as 7.1 at the same time, and prints each channel's level. Run with YouTube Music
 /// playing: `cargo test --release capture_layouts -- --ignored --nocapture`.
 #[cfg(test)]
 mod layout_probe {
@@ -1116,7 +1116,7 @@ mod layout_probe {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             for l in crate::diag::sessions() { println!("{l}"); }
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             let layouts = [("stereo", float_format(2, 0x3)), ("7.1", float_format(CH as u16, MASK_7_1))];
             let mut open = Vec::new();
             for (name, f) in &layouts {
@@ -1155,9 +1155,9 @@ mod layout_probe {
         }
     }
 
-    /// How much Spotify's audio really drops at each session volume the mod could set (V_LOW = 0.0001 is assumed to be
+    /// How much YouTube Music's audio really drops at each session volume the mod could set (V_LOW = 0.0001 is assumed to be
     /// exactly -80 dB): alternates 1.0 and each level in 1 s windows, 3 times each, and compares the capture's level.
-    /// Spotify's session volume is back at 1.0 at the end. `cargo test --release session_volume_steps -- --ignored --nocapture`.
+    /// YouTube Music's session volume is back at 1.0 at the end. `cargo test --release session_volume_steps -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn session_volume_steps() {
@@ -1167,9 +1167,9 @@ mod layout_probe {
         }
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let pid = spotify_root().expect("Spotify is not running");
-            let back = Back(crate::inject::spotify_sessions());
-            assert!(!back.0.is_empty(), "no Spotify session");
+            let pid = player_root().expect("YouTube Music is not running");
+            let back = Back(crate::inject::player_sessions());
+            assert!(!back.0.is_empty(), "no YouTube Music session");
             let ev = CreateEventW(std::ptr::null(), 0, 0, std::ptr::null());
             let client = loopback_client(pid).unwrap();
             init_capture(&client, &float_format(2, 0x3), Some(&CAPTURE_SESSION)).unwrap();
@@ -1223,12 +1223,12 @@ mod layout_probe {
         }
     }
 
-    /// Spotify's loudness right now, as the mod measures songs (BS.1770, stereo capture of its process tree): one line
+    /// YouTube Music's loudness right now, as the mod measures songs (BS.1770, stereo capture of its process tree): one line
     /// every 3 s (that window, and everything so far). METER_S = seconds (default 120); METER_GAIN_DB = added gain
-    /// (80 while the game has Spotify lowered). `cargo test --release spotify_meter -- --ignored --nocapture`.
+    /// (80 while the game has YouTube Music lowered). `cargo test --release player_meter -- --ignored --nocapture`.
     #[test]
     #[ignore]
-    fn spotify_meter() {
+    fn player_meter() {
         let secs: u64 = std::env::var("METER_S").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
         let mut gain = 10f32.powf(std::env::var("METER_GAIN_DB").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0) / 20.0);
         struct Back(Vec<windows::Win32::Media::Audio::ISimpleAudioVolume>);
@@ -1237,15 +1237,15 @@ mod layout_probe {
         }
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            // METER_LOWER=1: Spotify held at V_LOW for the run (as in the game) and the capture made up by 1/V_LOW
+            // METER_LOWER=1: YouTube Music held at V_LOW for the run (as in the game) and the capture made up by 1/V_LOW
             let _back = if std::env::var("METER_LOWER").is_ok() {
-                let b = Back(crate::inject::spotify_sessions());
+                let b = Back(crate::inject::player_sessions());
                 for v in &b.0 { let _ = v.SetMasterVolume(crate::inject::V_LOW, std::ptr::null()); }
                 gain /= crate::inject::V_LOW;
                 Some(b)
             } else { None };
             for l in crate::diag::sessions() { println!("{l}"); }
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             let ev = CreateEventW(std::ptr::null(), 0, 0, std::ptr::null());
             let client = loopback_client(pid).unwrap();
             init_capture(&client, &float_format(2, 0x3), Some(&CAPTURE_SESSION)).unwrap();
@@ -1284,7 +1284,7 @@ mod layout_probe {
     }
 
     /// Mixer bug probe (rc.3). In the game, Windows applied the game's volume in its mixer (vodka.exe at 70%: -3.1 dB)
-    /// to our process-loopback capture of Spotify, and then again to our audio as the game played it. Does the
+    /// to our process-loopback capture of YouTube Music, and then again to our audio as the game played it. Does the
     /// capturing process's output volume scale its capture live, or only when a capture starts, and does a capture in a
     /// session of its own (own session GUID) escape it? This process keeps an output stream running (silence), as the
     /// game does: that session's volume is what the mixer's slider for this process sets. Needs a song playing in
@@ -1305,7 +1305,7 @@ mod layout_probe {
         let list = |v: &[f64]| v.iter().map(|d| format!("{d:+.1}")).collect::<Vec<_>>().join(" / ");
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             let me = std::process::id();
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
             // this process's audio sessions on every device: state, volume, id (it holds the session GUID)
@@ -1391,7 +1391,7 @@ mod layout_probe {
                 }
                 acc.iter().map(|(s, n)| if *n == 0 { 0.0 } else { s / *n as f64 }).collect()
             };
-            let heard = |m: &[f64]| if m[0] < QUIET { panic!("the capture heard nothing ({:.1} dBFS): play a song in Spotify and run again", db(m[0])); };
+            let heard = |m: &[f64]| if m[0] < QUIET { panic!("the capture heard nothing ({:.1} dBFS): play a song in YouTube Music and run again", db(m[0])); };
 
             sessions("before the captures");
             let def = open(false).expect("capture in the default session");
@@ -1492,7 +1492,7 @@ mod layout_probe {
     fn session_read_cost() {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             let client = loopback_client(pid).unwrap();
             init_capture(&client, &float_format(CH as u16, MASK_7_1), Some(&CAPTURE_SESSION)).unwrap();
             let ev = CreateEventW(std::ptr::null(), 0, 0, std::ptr::null());
@@ -1524,7 +1524,7 @@ mod layout_probe {
     fn capture_packet_timing() {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             for (name, own, reads) in [("default session", false, false), ("own session", true, false),
                                        ("own session + 50 ms reads", true, true), ("default session again", false, false)] {
                 let client = loopback_client(pid).unwrap();
@@ -1567,7 +1567,7 @@ mod layout_probe {
     }
 
     /// Mixer bug probe 2 (rc.3), with the user's hands: which of this process's two sessions does the volume mixer's
-    /// slider move? Keeps an output stream (silence) and a capture of Spotify in its own session running for MIXER_S
+    /// slider move? Keeps an output stream (silence) and a capture of YouTube Music in its own session running for MIXER_S
     /// seconds (default 90) and prints both sessions' volumes whenever one changes. Move this test's entry
     /// (vi_radio-....exe) in the Windows volume mixer meanwhile; both go back to 1.0 at the end.
     /// `cargo test --release capture_session_mixer -- --ignored --nocapture`
@@ -1583,7 +1583,7 @@ mod layout_probe {
         let secs: u64 = std::env::var("MIXER_S").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let pid = spotify_root().expect("Spotify is not running");
+            let pid = player_root().expect("YouTube Music is not running");
             let me = std::process::id();
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
             let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).unwrap();
